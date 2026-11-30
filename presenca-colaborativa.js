@@ -13,6 +13,8 @@ const PC_SESSION = "campanhas_sessao_presenca_v1";
 const PC_CHANNEL = "hub-campanhas-presenca-v1";
 const PC_VERSION = "2026.09.02-09-hotfix";
 const PC_SENHA_ONLINE = "123321";
+const PC_SENHA_DIRETORIA = "123321";
+const pcNomeDiretoria = nome => /^ABEL(?:\s|$)/.test(String(nome || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toUpperCase());
 
 const PC_FILIAIS = [
   "ÁGUA BOA-MT",
@@ -116,7 +118,7 @@ function lerPerfil() {
     localStorage.removeItem(PC_STORAGE);
     const perfil = JSON.parse(sessionStorage.getItem(PC_STORAGE) || "null");
     if (perfilValido(perfil)) {
-      return { nome: String(perfil.nome).trim(), filial: String(perfil.filial).trim(), expiresAt: perfil.expiresAt };
+      return { nome: String(perfil.nome).trim(), filial: String(perfil.filial).trim(), expiresAt: perfil.expiresAt, diretoriaAutenticada: perfil.diretoriaAutenticada === true };
     }
     sessionStorage.removeItem(PC_STORAGE);
   } catch (_) {}
@@ -129,7 +131,7 @@ function salvarPerfil(perfil) {
   window.dispatchEvent(new CustomEvent("campanhas:perfil-alterado"));
 }
 
-window.obterPerfilCampanhas = () => perfilValido(pcPerfil) ? {...pcPerfil} : null;
+window.obterPerfilCampanhas = () => perfilValido(pcPerfil) && (!pcNomeDiretoria(pcPerfil.nome) || pcPerfil.diretoriaAutenticada === true) ? {...pcPerfil} : null;
 
 function elementoEstaVisivel(elemento) {
   if (!elemento) return false;
@@ -498,8 +500,32 @@ function abrirCadastro() {
   const filial = document.querySelector("#pcFilial");
   if (nome) nome.value = pcPerfil?.nome || "";
   if (filial) filial.value = pcPerfil?.filial || "";
+  const senha = document.querySelector("#pcSenhaDiretoria");
+  if (senha) senha.value = "";
+  atualizarCamposCadastro();
   modal?.classList.add("aberto");
   setTimeout(() => nome?.focus(), 80);
+}
+
+function atualizarCamposCadastro() {
+  const executivo = pcNomeDiretoria(document.querySelector("#pcNome")?.value);
+  const filial = document.querySelector("#pcFilial");
+  const senha = document.querySelector("#pcSenhaDiretoria");
+  document.querySelector("#pcCampoFilial").hidden = executivo;
+  document.querySelector("#pcCampoSenhaDiretoria").hidden = !executivo;
+  filial.disabled = executivo;
+  filial.required = !executivo;
+  senha.disabled = !executivo;
+  senha.required = executivo;
+  senha.value = "";
+  senha.removeAttribute("aria-invalid");
+  const status = document.querySelector("#pcStatusCadastro");
+  status.textContent = "";
+  status.classList.remove("erro");
+  document.querySelector("#pcCadastro .pc-card-top p").textContent = executivo
+    ? "Informe sua senha para acessar o Painel da Diretoria."
+    : "Seu nome e sua filial serão exibidos somente para quem estiver usando o sistema agora.";
+  document.querySelector("#pcFormulario .pc-entrar").textContent = executivo ? "Entrar na Diretoria" : "Entrar no sistema";
 }
 
 function fecharCadastro() {
@@ -725,6 +751,7 @@ function instalarEstilos() {
     .pc-head{padding:20px 20px 16px;background:linear-gradient(145deg,#123e52,#0b725d);color:#fff;display:flex;align-items:center;justify-content:space-between}.pc-head strong{display:block;font:850 16px/1.2 system-ui}.pc-head span{display:block;margin-top:5px;color:#c8e9df;font:600 11px/1.2 system-ui}.pc-fechar{width:34px;height:34px;border:0;border-radius:11px;background:rgba(255,255,255,.12);color:#fff;font-size:21px;cursor:pointer}
     #pcLista{padding:12px;overflow:auto;max-height:410px}.pc-pessoa{position:relative;display:grid;grid-template-columns:44px 1fr 10px;gap:11px;align-items:center;padding:12px;border:1px solid transparent;border-radius:17px}.pc-pessoa+.pc-pessoa{margin-top:4px}.pc-pessoa:hover,.pc-pessoa.pc-eu{background:#f0f8f6;border-color:#dcece8}.pc-avatar{width:42px;height:42px;border-radius:14px;background:linear-gradient(135deg,#d9f4eb,#cce4ed);color:#11634f;display:grid;place-items:center;font:900 12px system-ui}.pc-pessoa strong,.pc-pessoa span,.pc-pessoa small{display:block;font-family:system-ui}.pc-pessoa strong{color:#183b4c;font-size:12px}.pc-pessoa span{margin-top:3px;color:#65808b;font-size:10px;font-weight:750}.pc-pessoa small{margin-top:5px;color:#78919a;font-size:9px;line-height:1.35}.pc-ponto{width:8px;height:8px;border-radius:50%;background:#1bc887;box-shadow:0 0 0 4px rgba(27,200,135,.11)}.pc-vazio{padding:30px 18px;text-align:center;color:#718991;font:650 11px/1.5 system-ui}.pc-footer{padding:12px 16px 16px;border-top:1px solid #e4eeec}.pc-trocar{width:100%;height:39px;border:1px solid #d9e7e4;border-radius:12px;background:#fff;color:#315665;font:800 10px system-ui;cursor:pointer}.pc-trocar:hover{border-color:#90c8ba;background:#f4faf8}
     #pcCadastro,#pcAcesso{position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;padding:18px;background:rgba(8,29,40,.58);backdrop-filter:blur(9px);opacity:0;visibility:hidden;transition:.2s ease}#pcCadastro.aberto,#pcAcesso.aberto{opacity:1;visibility:visible}.pc-card{width:min(450px,100%);border:1px solid rgba(255,255,255,.86);border-radius:27px;background:#fff;box-shadow:0 34px 90px rgba(5,30,43,.34);overflow:hidden;transform:translateY(13px) scale(.98);transition:.3s cubic-bezier(.16,1,.3,1)}#pcCadastro.aberto .pc-card,#pcAcesso.aberto .pc-card{transform:none}.pc-card-top{padding:28px;background:linear-gradient(145deg,#123e52,#08785d);color:#fff}.pc-card-top em{display:inline-flex;padding:6px 9px;border-radius:8px;background:rgba(255,255,255,.12);font:800 9px system-ui;font-style:normal;letter-spacing:.08em}.pc-card-top h2{margin:13px 0 7px;font:850 23px/1.15 system-ui}.pc-card-top p{margin:0;color:#cbe7df;font:500 11px/1.5 system-ui}.pc-form{padding:24px}.pc-form label{display:block;margin-bottom:14px;color:#315565;font:800 10px system-ui}.pc-form input,.pc-form select{box-sizing:border-box;width:100%;height:48px;margin-top:7px;padding:0 14px;border:1px solid #d9e7e4;border-radius:13px;background:#f9fbfb;color:#173d4d;font:700 12px system-ui;outline:none}.pc-form input:focus,.pc-form select:focus{border-color:#39a989;box-shadow:0 0 0 4px rgba(57,169,137,.11);background:#fff}.pc-acoes{display:grid;grid-template-columns:auto 1fr;gap:9px;margin-top:20px}.pc-cancelar,.pc-entrar{height:46px;border-radius:13px;font:850 11px system-ui;cursor:pointer}.pc-cancelar{display:none;padding:0 17px;border:1px solid #dce7e5;background:#fff;color:#607984}.pc-entrar{border:0;background:linear-gradient(135deg,#123e52,#078661);color:#fff;box-shadow:0 12px 24px rgba(7,134,97,.2)}.pc-status{min-height:18px;margin:4px 0 0;color:#4d7468;font:750 10px/1.4 system-ui}.pc-status.erro,.pc-erro-senha{color:#c43d4d}.pc-acesso-card{width:min(390px,100%)}.pc-acesso-card .pc-card-top{background:linear-gradient(145deg,#172f43,#174e61)}.pc-acesso-acoes{display:grid;grid-template-columns:1fr 1.4fr;gap:9px;margin-top:18px}.pc-voltar{height:46px;border:1px solid #dce7e5;border-radius:13px;background:#fff;color:#607984;font:850 11px system-ui;cursor:pointer}.pc-erro-senha{min-height:18px;margin-top:8px;font:750 10px/1.4 system-ui}
+    #pcCampoFilial[hidden],#pcCampoSenhaDiretoria[hidden]{display:none!important}
     @keyframes pcPulse{50%{box-shadow:0 0 0 8px rgba(98,242,180,0)}}
     @media(max-width:600px){#pcPainel{right:14px;bottom:72px}.pc-card-top{padding:23px}.pc-form{padding:20px}}
   `;
@@ -748,7 +775,8 @@ function instalarInterface() {
         <div class="pc-card-top"><em>PRESENÇA COLABORATIVA</em><h2 id="pcTitulo">Como podemos identificar você?</h2><p>Seu nome e sua filial serão exibidos somente para quem estiver usando o sistema agora.</p></div>
         <div class="pc-form">
           <label>SEU NOME<input id="pcNome" maxlength="60" autocomplete="name" placeholder="Digite seu nome" required></label>
-          <label>SUA FILIAL<select id="pcFilial" required><option value="">Selecione a filial</option>${PC_FILIAIS.map(f => `<option value="${f}">${f}</option>`).join("")}</select></label>
+          <label id="pcCampoFilial">SUA FILIAL<select id="pcFilial" required><option value="">Selecione a filial</option>${PC_FILIAIS.map(f => `<option value="${f}">${f}</option>`).join("")}</select></label>
+          <label id="pcCampoSenhaDiretoria" hidden>SENHA DA DIRETORIA<input id="pcSenhaDiretoria" type="password" inputmode="numeric" autocomplete="current-password" placeholder="Digite sua senha" aria-describedby="pcStatusCadastro" disabled></label>
           <div id="pcStatusCadastro" class="pc-status" aria-live="polite"></div>
           <div class="pc-acoes"><button class="pc-cancelar" type="button">Cancelar</button><button class="pc-entrar" type="submit">Entrar no sistema</button></div>
         </div>
@@ -776,6 +804,8 @@ function instalarInterface() {
   document.querySelector("#pcCadastro")?.addEventListener("click", evento => {
     if (evento.target.id === "pcCadastro") fecharCadastro();
   });
+  document.querySelector("#pcNome")?.addEventListener("input", atualizarCamposCadastro);
+  document.querySelector("#pcNome")?.addEventListener("change", atualizarCamposCadastro);
   document.querySelector("#pcFormulario")?.addEventListener("submit", async evento => {
     evento.preventDefault();
 
@@ -788,12 +818,24 @@ function instalarInterface() {
       document.querySelector("#pcFilial")
         ?.value;
 
-    if (!nome || !filial) return;
-
-    salvarPerfil({
-      nome,
-      filial
-    });
+    const executivo = pcNomeDiretoria(nome);
+    if (!nome || (!executivo && !filial)) return;
+    if (executivo && document.querySelector("#pcSenhaDiretoria")?.value !== PC_SENHA_DIRETORIA) {
+      const status = document.querySelector("#pcStatusCadastro");
+      status.textContent = "Senha incorreta. Tente novamente.";
+      status.classList.add("erro");
+      const senha = document.querySelector("#pcSenhaDiretoria");
+      senha.setAttribute("aria-invalid", "true");
+      senha.focus();
+      senha.select();
+      return;
+    }
+    document.querySelector("#pcSenhaDiretoria").value = "";
+    salvarPerfil({ nome, filial: executivo ? "DIRETORIA" : filial, diretoriaAutenticada: executivo });
+    if (executivo) {
+      document.querySelector("#pcCadastro")?.classList.remove("aberto");
+      document.querySelector("#diretoriaNav")?.click();
+    }
 
     const botaoEntrar =
       evento.submitter ||
@@ -989,3 +1031,4 @@ if (document.readyState === "loading") {
 } else {
   iniciarPresenca();
 }
+
