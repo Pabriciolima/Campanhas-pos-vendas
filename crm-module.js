@@ -2118,7 +2118,7 @@
                 dadosCompetencia().calculados =
                   estado.participantes
                     .filter(item => item.ativo !== false)
-                    .map(calcularParticipante);
+                    .map(participante => calcularParticipante(participante));
               }
 
               /* -------------------------------------------------------------------
@@ -7996,3 +7996,4 @@
                 iniciar();
               }
             })();
+
