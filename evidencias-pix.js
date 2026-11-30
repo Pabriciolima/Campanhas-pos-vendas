@@ -1,3 +1,4 @@
+import {separarBonusTicketMargem,COLUNAS_BONUS_PIX_PDF} from './pix-bonus-colunas.js?v=20261130-colunas1';
 import {criarDestaqueGorduraPix} from './pix-gordura-relatorio.js?v=20261127-gordura1';
 import {mapearLimitadoPix,criarExecucaoUnicaPix,carregarBlobPix,cancelarSeNecessario,cederTelaPix,limparCacheImagensPix} from './pix-exportacao-utils.js?v=20261103-perf1';
 import {aplicarStatusAuditoriaPix} from './pix-auditoria-status.js?v=20261103-audit10';
@@ -2376,7 +2377,7 @@ async function dadosPixParaExportar() {
     semana: normalizarSemanaPixExportacao(r.semana),
     filial: r.filial, dn: r.dn, colaborador: r.nome, cargo: r.cargo,
     indicadores: r.indicadoresExportacao || "",
-    bonusFaturamento: r.bonusBase, bonusTicket: r.bonusFaixa,
+    bonusFaturamento: r.bonusBase, bonusTicket: r.bonusFaixa, ...separarBonusTicketMargem(r),
     nps: r.bonusNps, penalidade: r.penalidade, total: r.bonusFinal,
     status: limparStatusPixExportacao(r.status), auditoriaDados: r
   })).filter(r => (!filial || normalizarPixEv(r.filial) === filial)
@@ -2832,7 +2833,8 @@ async function gerarPdfPixIndependente() {
       "Cargo",
       "Indicadores",
       "Bonif. faturamento",
-      "Bônus Ticket / Margem",
+      "Bônus Ticket Médio",
+      "Bônus Margem",
       "NPS",
       "Penalidade",
       "Total",
@@ -2852,9 +2854,8 @@ async function gerarPdfPixIndependente() {
           moedaPixEv(
             item.bonusFaturamento
           ),
-          moedaPixEv(
-            item.bonusTicket
-          ),
+          item.tipoBonusFaixa === "ticket" ? moedaPixEv(item.bonusTicketMedio) : "—",
+          item.tipoBonusFaixa === "margem" ? moedaPixEv(item.bonusMargem) : "—",
           moedaPixEv(
             item.nps
           ),
@@ -2885,7 +2886,7 @@ async function gerarPdfPixIndependente() {
       lineWidth:
         0.15
     },
-    columnStyles: {7: {cellWidth: 22}},
+    columnStyles: COLUNAS_BONUS_PIX_PDF,
     headStyles: {
       fillColor:
         [11, 122, 83],
@@ -2905,7 +2906,7 @@ async function gerarPdfPixIndependente() {
         destaqueGordura.didParseCell(dados);
         if (
           dados.section === "body" &&
-          dados.column.index === 11
+          dados.column.index === 12
         ) {
           const status =
             limparStatusPixExportacao(
@@ -3007,7 +3008,8 @@ async function gerarExcelPixIndependente() {
     { key: "cargo", width: 29 },
     { key: "indicadores", width: 42 },
     { key: "bonusFaturamento", width: 19 },
-    { key: "bonusTicket", width: 17 },
+    { key: "bonusTicketMedio", width: 19 },
+    { key: "bonusMargem", width: 18 },
     { key: "nps", width: 14 },
     { key: "penalidade", width: 15 },
     { key: "total", width: 16 },
@@ -3015,7 +3017,7 @@ async function gerarExcelPixIndependente() {
   ];
 
   planilha.mergeCells(
-    "A1:L2"
+    "A1:M2"
   );
 
   const titulo =
@@ -3056,7 +3058,7 @@ async function gerarExcelPixIndependente() {
   };
 
   planilha.mergeCells(
-    "A3:L3"
+    "A3:M3"
   );
 
   planilha.getCell(
@@ -3133,19 +3135,16 @@ async function gerarExcelPixIndependente() {
       "Cargo",
       "Indicadores",
       "Bonif. faturamento",
-      "Bônus Ticket / Margem",
+      "Bônus Ticket Médio",
+      "Bônus Margem",
       "NPS",
       "Penalidade",
       "Total",
       "Status"
     ];
 
-  planilha.addRow([]);
-
-  const linhaCabecalho =
-    planilha.addRow(
-      cabecalho
-    );
+  const linhaCabecalho = planilha.getRow(8);
+  linhaCabecalho.values = cabecalho;
 
   linhaCabecalho.eachCell(
     celula => {
@@ -3191,7 +3190,8 @@ async function gerarExcelPixIndependente() {
           item.cargo,
           item.indicadores,
           item.bonusFaturamento,
-          item.bonusTicket,
+          item.tipoBonusFaixa === "ticket" ? item.bonusTicketMedio : "—",
+          item.tipoBonusFaixa === "margem" ? item.bonusMargem : "—",
           item.nps,
           item.penalidade,
           item.total,
@@ -3200,7 +3200,7 @@ async function gerarExcelPixIndependente() {
           )
         ]);
 
-      [7, 8, 9, 10, 11].forEach(
+      [7, 8, 9, 10, 11, 12].forEach(
         coluna => {
           linha.getCell(coluna).numFmt =
             'R$ #,##0.00';
@@ -3208,7 +3208,7 @@ async function gerarExcelPixIndependente() {
       );
 
       const status =
-        linha.getCell(12);
+        linha.getCell(13);
 
       status.font = {
         bold:
@@ -3229,7 +3229,7 @@ async function gerarExcelPixIndependente() {
 
   planilha.autoFilter = {
     from: "A8",
-    to: "L8"
+    to: "M8"
   };
 
   planilha.pageSetup = {
@@ -3920,4 +3920,3 @@ if (
 } else {
   iniciarBarraHorizontalSuperiorPix();
 }
-
