@@ -112,3 +112,18 @@ export function interpretarOcrNpsGeral(cabecalho,palavras,competencia,arquivo='P
 
 
 
+
+
+// O painel pode conter todas as casas; somente as escolhidas entram na conferência/aplicação.
+export function filiaisDestinoNpsGeral(nps,filial='') {
+ const valores=filial?[filial]:nps.filter(r=>!r.geral&&r.vinculado).map(r=>r.filial);
+ return [...new Map(valores.filter(Boolean).map(f=>[normalizar(f),f])).values()];
+}
+export function filtrarNpsGeralImportacao(nps,filiais) {
+ const alvo=new Set(filiais.map(normalizar));
+ return nps.flatMap(r=>{
+  if(!r.geral)return [r];
+  const escolhidas=(r.filiais||[]).filter(f=>alvo.has(normalizar(f)));
+  return escolhidas.length?[{...r,filiais:escolhidas,filial:escolhidas.join(' / ')}]:[];
+ });
+}
