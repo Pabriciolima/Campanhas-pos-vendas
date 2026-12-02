@@ -1,0 +1,12 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {interpretarOcrNpsGeral,vincularNps} from '../pix-importacao-nps-core.js';
+import {avaliarNpsUnidade} from '../pix-nps-unidade-core.js';
+const w=(text,x,y,width=45)=>({text,bbox:{x0:x,y0:y,x1:x+width,y1:y+12}});
+const h=[w('CONCESSIONÁRIA',10,0,170),w('META',240,0),w('REALIZ.',315,0),w('GERADO',390,0)];
+const valores=[['SINOP','1928',84,100],['VILHENA','1970',95.9,100],['TERESINA','4730',86.7,100],['SÃO LUÍS','4731',89.7,100],['RONDONÓPOLIS','4774',97.7,100],['ÁGUA BOA','4774',97.7,100],['ANANINDEUA','4700',86.8,76.9],['PORTO VELHO','4977',95.9,71.4],['BACABAL','1960',89.7,66.7],['CUIABÁ','4738',84,33.3],['URUÇUÍ','4730',86.7,null],['JI-PARANÁ','4977',95.9,null],['MACAPÁ','4756',83.8,-100]];
+const words=valores.flatMap(([nome,dn,m,v],i)=>[w(`${nome} (DN ${dn})`,10,40+i*25,170),w(String(m).replace('.',','),240,40+i*25),w(v===null?'—':String(v).replace('.',','),315,40+i*25)]);
+words.push(w('CONSOLIDADO DIESEL',10,400,170),w('100',240,400),w('86,7',315,400));
+const doc=interpretarOcrNpsGeral(h,words,'2026-11','nps geral.jpeg');
+test('lê as 13 unidades do painel com REALIZ. sem importar o consolidado',()=>{assert.equal(doc.linhas.length,13);for(let i=0;i<13;i++){assert.equal(doc.linhas[i].meta,valores[i][2]);assert.equal(doc.linhas[i].realizado,valores[i][3]);}assert.equal(doc.linhas.filter(r=>avaliarNpsUnidade(r).atingiu).length,6);assert.equal(doc.linhas.filter(r=>avaliarNpsUnidade(r).status==='NAO_ATINGIDO').length,5);assert.equal(doc.linhas.filter(r=>avaliarNpsUnidade(r).status==='PENDENTE').length,2);});
+test('DN compartilhado não aplica o resultado de outra filial',()=>{const base=valores.map(([filial,dn],i)=>({id:String(i),nome:'Pessoa '+i,filial,dn}));const linhas=vincularNps([doc],base);for(let i=0;i<13;i++)assert.deepEqual(linhas[i].filiais,[valores[i][0]]);const semNome={...doc,linhas:[{...doc.linhas[4],nome:'Unidade desconhecida (DN 4774)'}]};assert.equal(vincularNps([semNome],base)[0].vinculado,false);});
+test('sem pesquisa permanece pendente; negativo é resultado válido abaixo da meta',()=>{assert.match(doc.linhas[10].erro,/aguardando/);assert.equal(doc.linhas[10].realizado,null);assert.equal(doc.linhas[12].erro,'');assert.equal(avaliarNpsUnidade(doc.linhas[12]).status,'NAO_ATINGIDO');});

@@ -46,7 +46,7 @@ export function vincularNps(documentos,participantes,vinculos={}){
   if(doc.tipo==='geral' && r.origem==='painel-unidade'){
     const compacto=v=>normalizar(v).replace(/ /g,'');
     const declaradas=participantes.filter(p=>compacto(r.nome).includes(compacto(p.filial))).map(p=>p.filial);
-    const unidades=[...new Map([...(manual?[manual]:[...declaradas,...filiais])].map(f=>[normalizar(f),f])).values()];
+    const unidades=[...new Map([...(manual?[manual]:(declaradas.length ? declaradas : filiais.length === 1 ? filiais : []))].map(f=>[normalizar(f),f])).values()];
     saida.push({...r,key,geral:true,filiais:unidades,filial:unidades.length===1?unidades[0]:unidades.join(' / '),vinculado:unidades.length>0});return;
   }
   const nome=normalizar(r.nome),prefixo=nome;
@@ -82,7 +82,7 @@ export function aplicarNpsImportacao(linhas,nps,participantes,{semana}={}){
 export function interpretarOcrNpsGeral(cabecalho,palavras,competencia,arquivo='Painel NPS por unidade') {
  if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(competencia))throw Error('Selecione a competência antes de ler o NPS geral.');
  const h=cabecalho.filter(w=>w.text?.trim()),unidade=h.find(w=>normalizar(w.text)==='CONCESSIONARIA');
- const realizado=h.find(w=>['REALIZ','REALIZADO','REALIZADA'].includes(normalizar(w.text)));
+ const realizado=h.find(w=>['REALIZ','REALIZADO','REALIZADA'].includes(normalizar(w.text).replace(/\.+$/, '')));
  const meta=realizado&&h.filter(w=>normalizar(w.text)==='META'&&w.bbox.x1<realizado.bbox.x0&&Math.abs(cy(w)-cy(realizado))<30).sort((a,b)=>b.bbox.x0-a.bbox.x0)[0];
  const gerado=h.find(w=>normalizar(w.text)==='GERADO');
  if(!unidade||!meta||!realizado||!gerado)throw Error('Não identifiquei CONCESSIONÁRIA, META e REALIZ. no painel. Envie o print completo do NPS por unidade.');
@@ -96,8 +96,9 @@ export function interpretarOcrNpsGeral(cabecalho,palavras,competencia,arquivo='P
   const dn=normalizar(nome).match(/\bDN\s+(\d{4})\b/)?.[1];if(!dn)continue;
   const pct=(a,b)=>percentualNpsImportacao(ws.filter(w=>cx(w)>=a&&cx(w)<b).map(w=>w.text).join(''));
   const m=pct(min,meio),v=pct(meio,max);
-  linhas.push({nome,dn,total:false,geral:true,origem:'painel-unidade',meta:m,realizado:v,competencia,arquivo,erro:m==null||v==null?'Confira os percentuais do painel.':''});
+  linhas.push({nome,dn,total:false,geral:true,origem:'painel-unidade',meta:m,realizado:v,competencia,arquivo,erro:m==null?'Confira a meta do painel.':v==null?'Sem resultado de NPS: o cofrinho permanece aguardando. Não substitua ausência de pesquisa por zero.':''});
  }
  if(!linhas.length)throw Error('Nenhuma unidade com NPS foi identificada no painel.');
  return {tipo:'geral',competencia,arquivo,linhas};
 }
+

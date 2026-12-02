@@ -1,4 +1,4 @@
-import {interpretarOcrNps,interpretarOcrNpsGeral} from './pix-importacao-nps-core.js?v=20261116-s4geral2';
+import {interpretarOcrNps,interpretarOcrNpsGeral} from './pix-importacao-nps-core.js?v=20261202-s4unidade1';
 import {normalizar} from './pix-importacao-core.js?v=20261116-confirmar2';
 let biblioteca;
 async function engine(){if(window.Tesseract?.createWorker)return window.Tesseract;if(!biblioteca)biblioteca=new Promise((resolve,reject)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist/tesseract.min.js';s.crossOrigin='anonymous';const timer=setTimeout(()=>{biblioteca=null;s.remove();reject(Error('O leitor de NPS demorou para carregar. Tente novamente.'));},30000);s.onload=()=>{clearTimeout(timer);resolve(window.Tesseract);};s.onerror=()=>{clearTimeout(timer);biblioteca=null;reject(Error('Não foi possível carregar a leitura de NPS.'));};document.head.append(s);});return biblioteca;}
@@ -56,3 +56,4 @@ export async function lerImagemNpsGeral(file,competencia,semana,informar=()=>{})
   return interpretarOcrNpsGeral(hs,bodyWords,competencia,file.name);
  }finally{image.close();if(worker)await worker.terminate();}
 }
+
