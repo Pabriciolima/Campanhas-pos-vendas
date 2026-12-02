@@ -1,4 +1,4 @@
-import {interpretarOcrNps,interpretarOcrNpsGeral,percentualNpsImportacao} from './pix-importacao-nps-core.js?v=20261202-ocr-real2';
+import {interpretarOcrNps,interpretarOcrNpsGeral,percentualNpsImportacao} from './pix-importacao-nps-core.js?v=20261202-nps-semanal3';
 import {normalizar} from './pix-importacao-core.js?v=20261116-confirmar2';
 let biblioteca;
 async function engine(){if(window.Tesseract?.createWorker)return window.Tesseract;if(!biblioteca)biblioteca=new Promise((resolve,reject)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist/tesseract.min.js';s.crossOrigin='anonymous';const timer=setTimeout(()=>{biblioteca=null;s.remove();reject(Error('O leitor de NPS demorou para carregar. Tente novamente.'));},30000);s.onload=()=>{clearTimeout(timer);resolve(window.Tesseract);};s.onerror=()=>{clearTimeout(timer);biblioteca=null;reject(Error('Não foi possível carregar a leitura de NPS.'));};document.head.append(s);});return biblioteca;}
@@ -91,3 +91,4 @@ export function recorteCabecalhoNpsGeral(anchor,gerado,w,h,words=[]) {
  if(right<=left||bottom<=top)throw Error('Não foi possível delimitar o cabeçalho NPS. Envie o painel completo.');
  return {left,right,top,bottom};
 }
+

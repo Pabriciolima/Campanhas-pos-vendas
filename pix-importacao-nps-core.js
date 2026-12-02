@@ -8,16 +8,17 @@ export function percentualNpsImportacao(texto){
 const cx=w=>(w.bbox.x0+w.bbox.x1)/2,cy=w=>(w.bbox.y0+w.bbox.y1)/2;
 export function interpretarOcrNps(cabecalho,palavras,competencia,arquivo='Imagem NPS'){
  if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(competencia))throw Error('Selecione a competência antes de ler o NPS.');
- const mes=MESES[Number(competencia.slice(5))-1],h=cabecalho.filter(w=>w.text?.trim()).sort((a,b)=>a.bbox.x0-b.bbox.x0);
- let meta=h.find(w=>normalizar(w.text)==='META '+mes);
- if(!meta){const i=h.findIndex((w,i)=>normalizar(w.text)==='META'&&normalizar(h[i+1]?.text)===mes);if(i>=0)meta={text:'META '+mes,bbox:{...h[i].bbox,x1:h[i+1].bbox.x1}};}
- const realizado=h.find(w=>normalizar(w.text)===mes&&meta&&w.bbox.x0>meta.bbox.x1);
- if(!meta||!realizado){
-  const textoCabecalho=h.map(w=>normalizar(w.text)).join(' ');
-  const mesLido=MESES.find(m=>new RegExp('META\\s*'+m+'\\b').test(textoCabecalho));
-  if(mesLido&&mesLido!==mes)throw Error(`O print individual é de ${mesLido}, mas os lançamentos são de ${mes} (${competencia}). Use o print da mesma competência ou ajuste a data dos lançamentos. Nenhum NPS foi importado.`);
-  throw Error(`Não identifiquei as colunas META ${mes} e ${mes}. Envie a imagem completa com os títulos legíveis.`);
- }
+ // O cabeçalho define as colunas de origem; a campanha/semana define o destino.
+ // O fechamento S4 pode ser importado no mês seguinte, sem mudar sua competência.
+ const h=cabecalho.filter(w=>w.text?.trim()).sort((a,b)=>a.bbox.x0-b.bbox.x0);
+ const pares=MESES.flatMap(mes=>{
+  let meta=h.find(w=>normalizar(w.text)==='META '+mes);
+  if(!meta){const i=h.findIndex((w,i)=>normalizar(w.text)==='META'&&normalizar(h[i+1]?.text)===mes);if(i>=0)meta={text:'META '+mes,bbox:{...h[i].bbox,x1:h[i+1].bbox.x1}};}
+  const realizado=meta&&h.find(w=>normalizar(w.text)===mes&&w.bbox.x0>meta.bbox.x1);
+  return meta&&realizado?[{mes,meta,realizado}]:[];
+ });
+ if(pares.length!==1)throw Error('Não identifiquei um único par META e resultado atual no cabeçalho. Envie o print completo com as duas colunas legíveis.');
+ const {mes,meta,realizado}=pares[0];
  const anterior=h.filter(w=>w.bbox.x1<meta.bbox.x0).at(-1),proximo=h.find(w=>w.bbox.x0>realizado.bbox.x1);
  const min=anterior?(anterior.bbox.x1+meta.bbox.x0)/2:meta.bbox.x0-80;
  const meio=(meta.bbox.x1+realizado.bbox.x0)/2,max=proximo?(realizado.bbox.x1+proximo.bbox.x0)/2:realizado.bbox.x1+30;
@@ -34,12 +35,12 @@ export function interpretarOcrNps(cabecalho,palavras,competencia,arquivo='Imagem
   if(total)continue;
   const nome=total?'TOTAL':ws.filter(w=>w.bbox.x0<(dn?.bbox.x0??min*.35)-3).map(w=>w.text).join(' ').trim();
   if(!nome)continue;
-  linhas.push({nome,dn:dn?.text.match(/^\d{4}[A-Z]?/)?.[0]||'',total,meta:metaValor,realizado:valor,competencia,arquivo,truncado:/\.{2,}|…/.test(nome),confianca:Math.min(...ws.filter(w=>cx(w)>=min&&cx(w)<max).map(w=>w.confidence??100)),erro:metaValor===null||valor===null?'Confira os percentuais: leitura incompleta.':''});
+  linhas.push({nome,dn:dn?.text.match(/^\d{4}[A-Z]?/)?.[0]||'',total,meta:metaValor,realizado:valor,competencia,mesCabecalho:mes,arquivo,truncado:/\.{2,}|…/.test(nome),confianca:Math.min(...ws.filter(w=>cx(w)>=min&&cx(w)<max).map(w=>w.confidence??100)),erro:metaValor===null||valor===null?'Confira os percentuais: leitura incompleta.':''});
  }
  if(!linhas.length)throw Error('Nenhum resultado de NPS foi encontrado na imagem.');
  const dns=[...new Set(linhas.filter(r=>!r.total).map(r=>r.dn).filter(Boolean))];
  if(dns.length===1)linhas.filter(r=>r.total&&!r.dn).forEach(r=>r.dn=dns[0]);
- return {competencia,arquivo,linhas};
+ return {competencia,mesCabecalho:mes,arquivo,linhas};
 }
 export function vincularNps(documentos,participantes,vinculos={}){
  const saida=[];
@@ -79,7 +80,7 @@ export function aplicarNpsImportacao(linhas,nps,participantes,{semana}={}){
    }
   }else encontrado=escolher(gerais.filter(r=>r.filiais?.some(f=>normalizar(f)===normalizar(linha.filial))));
   if(!encontrado)return {...linha,npsStatus:linha.origem!=='Individual'&&Number(semana)!==4?'NPS geral somente na S4 · mantém o valor salvo':'NPS não identificado · mantém o valor salvo'};
-  return {...linha,npsStatus:linha.origem==='Individual'?'NPS individual':'NPS da filial',npsImportado:{meta:encontrado.meta,realizado:encontrado.realizado,competencia:encontrado.competencia,arquivo:encontrado.arquivo,escopo:linha.origem==='Individual'?'individual':'filial',...(linha.origem==='Individual'?{}:{origem:'painel-unidade',semana:4})}};
+  return {...linha,npsStatus:linha.origem==='Individual'?'NPS individual':'NPS da filial',npsImportado:{meta:encontrado.meta,realizado:encontrado.realizado,competencia:encontrado.competencia,arquivo:encontrado.arquivo,escopo:linha.origem==='Individual'?'individual':'filial',...(linha.origem==='Individual'?{mesCabecalho:encontrado.mesCabecalho,...([1,2,3,4].includes(Number(semana))?{semana:Number(semana)}:{})}:{origem:'painel-unidade',semana:4})}};
  });
 }
 
@@ -107,5 +108,6 @@ export function interpretarOcrNpsGeral(cabecalho,palavras,competencia,arquivo='P
  if(!linhas.length)throw Error('Nenhuma unidade com NPS foi identificada no painel.');
  return {tipo:'geral',competencia,arquivo,linhas};
 }
+
 
 
