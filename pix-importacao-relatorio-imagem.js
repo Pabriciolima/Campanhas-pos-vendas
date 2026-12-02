@@ -1,0 +1,95 @@
+import {analisarPaginas,normalizar,numeroBR} from './pix-importacao-core.js?v=20261202-print6';
+import {carregarLeitorOcrPix} from './pix-importacao-nps-imagem.js?v=20261202-print6';
+export function tipoRelatorioPix(file){
+ if(file.size>15*1024*1024)throw Error('Selecione PDF ou print de até 15 MB por arquivo.');
+ if(/\.pdf$/i.test(file.name))return 'pdf';
+ if(/^image\/(png|jpeg|webp)$/.test(file.type)&&/\.(png|jpe?g|webp)$/i.test(file.name))return 'imagem';
+ throw Error('Use PDF ou print em PNG, JPG ou WebP.');
+}
+// Essas colunas do Apollo são impressas sempre com duas casas decimais.
+export function moedaOcrRelatorioPix(texto){
+ const s=String(texto||'').replace(/[−–—]/g,'-').replace(/\s|%/g,'');
+ if(numeroBR(s)!==null)return s;
+ if(/^-?\d+\.\d{2}$/.test(s))return s.replace('.',',');
+ if(/^-?[\d.]+$/.test(s)){const sinal=s.startsWith('-')?'-':'',digitos=s.replace(/[^0-9]/g,'');if(digitos.length>=3)return sinal+digitos.slice(0,-2)+','+digitos.slice(-2);}
+ return null;
+}
+const grupos=xs=>{const a=[];for(const x of xs){const r=a.at(-1);if(r&&x-r.at(-1)<=2)r.push(x);else a.push([x]);}return a.map(r=>Math.round(r.reduce((s,n)=>s+n,0)/r.length));};
+export function localizarGradeRelatorioPix(data,w,h){
+ const cinza=(x,y)=>{const i=(y*w+x)*4,a=data[i],b=data[i+1],c=data[i+2];return Math.max(a,b,c)-Math.min(a,b,c)<20&&(a+b+c)/3<210;};
+ const ys=[];for(let y=0;y<h;y++){let n=0;for(let x=0;x<w;x++)if(cinza(x,y))n++;if(n>w*.65)ys.push(y);}
+ const linhas=grupos(ys);if(linhas.length<3)throw Error('Não identifiquei a grade do relatório. Envie o print completo, nítido e sem cortar as colunas.');
+ const top=linhas[0],bottom=linhas.at(-1),pontos=[];for(let x=0;x<w;x++)if(cinza(x,top))pontos.push(x);
+ const left=pontos[0],right=pontos.at(-1),xs=[];for(let x=left;x<=right;x++){let n=0;for(let y=top;y<=bottom;y++)if(cinza(x,y))n++;if(n>(bottom-top)*.6)xs.push(x);}
+ const colunas=grupos(xs);if(colunas.length<5||colunas.length>45)throw Error('As colunas do print não ficaram legíveis. Envie uma imagem de melhor resolução.');
+ return {linhas,colunas};
+}
+function distancia(a,b){const d=Array.from({length:b.length+1},(_,i)=>i);for(let i=1;i<=a.length;i++){let ant=d[0];d[0]=i;for(let j=1;j<=b.length;j++){const velho=d[j];d[j]=Math.min(d[j]+1,d[j-1]+1,ant+(a[i-1]===b[j-1]?0:1));ant=velho;}}return d[b.length];}
+export function colunasFinanceirasPrint(cabecalhos,tipo){
+ const labels=tipo==='tecnico'?['VLR TOTAL','TICKET MEDIO','OBJETIVO M O','OBJETIVO PECAS']:['VALOR VENDA','OBJETIVO','RENT'];
+ let anterior=0;return labels.map(label=>{
+  const alvo=label.replace(/ /g,''),max=label==='VLR TOTAL'?2:Math.ceil(alvo.length*.35);
+  const i=cabecalhos.findIndex((h,i)=>i>anterior&&distancia(normalizar(h).replace(/^VI[ER] /,'VLR ').replace(/^PERC RENT$/,'RENT').replace(/ /g,''),alvo)<=max);
+  if(i<0)throw Error('Cabeçalhos financeiros ilegíveis no print. Envie uma imagem mais nítida, sem cortar a tabela.');
+  anterior=i;return i;
+ });
+}
+export function paginasRelatorioImagemPix(titulo,cabecalhos,rows,grade){
+ const item=(str,x,y,width)=>({str,width,transform:[2,0,0,2,x,y]});
+ const headers=cabecalhos.map(normalizar);const tipo=normalizar(titulo).includes('CONSULTOR TECNICO')?'tecnico':'balcao';
+ const labels=tipo==='tecnico'?['VLR TOTAL','TICKET MEDIO','OBJETIVO M O','OBJETIVO PECAS']:['VALOR VENDA','OBJETIVO','RENT'];
+ const indices=colunasFinanceirasPrint(cabecalhos,tipo);
+ const items=[item(titulo,0,100,100),item('Vendedor',grade.colunas[0],0,grade.colunas[1]-grade.colunas[0])];
+ for(let i=1;i<headers.length;i++){const c=indices.indexOf(i);items.push(item(c>=0?(labels[c]==='RENT'?'%Rent.':labels[c]):'COLUNA '+i,grade.colunas[i],0,grade.colunas[i+1]-grade.colunas[i]));}
+ for(let r=0;r<rows.length;r++){const cells=rows[r];items.push(item(cells[0],grade.colunas[0],-(r+1)*10,grade.colunas[1]-grade.colunas[0]));for(const i of indices){if(cells[i]===undefined)continue;items.push(item(cells[i],grade.colunas[i]+3,-(r+1)*10,Math.max(1,grade.colunas[i+1]-grade.colunas[i]-6)));}}
+ return [{items}];
+}
+export async function lerPrintRelatorioPix(file,informar=()=>{}){
+ if(tipoRelatorioPix(file)!=='imagem')throw Error('Selecione um print do relatório.');
+ const image=await createImageBitmap(file);let worker;
+ try{
+  if(image.width<900||image.width*image.height>16000000)throw Error('Use um print nítido, com pelo menos 900 pixels de largura, até 16 megapixels.');
+  const original=document.createElement('canvas');original.width=image.width;original.height=image.height;const oc=original.getContext('2d',{willReadFrequently:true});oc.drawImage(image,0,0);
+  const grade=localizarGradeRelatorioPix(oc.getImageData(0,0,image.width,image.height).data,image.width,image.height);
+  if(grade.linhas.length>65)throw Error('Use até 60 linhas por print.');
+  const engine=await carregarLeitorOcrPix();worker=await engine.createWorker('eng',1,{workerPath:'https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist/worker.min.js',corePath:'https://cdn.jsdelivr.net/npm/tesseract.js-core@6.0.0'});
+  const escala=Math.min(5,6500/image.width);
+  async function lerCelula(x,y,w,h,{numero=false,bloco=false}={}){
+   const c=document.createElement('canvas');const fator=numero?6:escala;c.width=Math.max(1,Math.round(w*fator));c.height=Math.max(1,Math.round(h*fator));const ctx=c.getContext('2d');if(numero)ctx.imageSmoothingEnabled=false;ctx.fillStyle='white';ctx.fillRect(0,0,c.width,c.height);ctx.drawImage(original,x,y,w,h,0,0,c.width,c.height);
+   await worker.setParameters({tessedit_pageseg_mode:bloco?'6':'7',tessedit_char_whitelist:numero?'0123456789.,-%':'',preserve_interword_spaces:'1'});
+   if(!numero){const {data}=await worker.recognize(c,{}, {text:true});return data.text.trim().replace(/\s+/g,' ');}
+   const pixels=ctx.getImageData(0,0,c.width,c.height);
+   for(let i=0;i<pixels.data.length;i+=4){const v=pixels.data[i]*.299+pixels.data[i+1]*.587+pixels.data[i+2]*.114;pixels.data[i]=pixels.data[i+1]=pixels.data[i+2]=v<180?0:255;}ctx.putImageData(pixels,0,0);
+   const primeiro=moedaOcrRelatorioPix((await worker.recognize(c,{}, {text:true})).data.text);
+   await worker.setParameters({tessedit_pageseg_mode:'13'});
+   const segundo=moedaOcrRelatorioPix((await worker.recognize(c,{}, {text:true})).data.text);
+   return {valor:primeiro!==null&&segundo!==null&&numeroBR(primeiro)===numeroBR(segundo)?primeiro:'',sugestoes:[...new Set([primeiro,segundo].filter(Boolean))]};
+  }
+  informar('Lendo título e período do print…');const titulo=await lerCelula(0,0,image.width,grade.linhas[0],{bloco:true});
+  const hs=[];for(let i=0;i<grade.colunas.length-1;i++)hs.push(await lerCelula(grade.colunas[i]+1,grade.linhas[0]+1,grade.colunas[i+1]-grade.colunas[i]-2,grade.linhas[1]-grade.linhas[0]-2));
+  const tecnico=normalizar(titulo).includes('CONSULTOR TECNICO'),labels=tecnico?['VLR TOTAL','TICKET MEDIO','OBJETIVO M O','OBJETIVO PECAS']:['VALOR VENDA','OBJETIVO','RENT'];
+  const indices=colunasFinanceirasPrint(hs,tecnico?'tecnico':'balcao');
+  const rows=[],sugestoes=[];for(let j=1;j<grade.linhas.length-1;j++){
+   const y=grade.linhas[j]+1,h=grade.linhas[j+1]-grade.linhas[j]-2;if(h<6)continue;
+   const nome=await lerCelula(grade.colunas[0]+1,y,grade.colunas[1]-grade.colunas[0]-2,h);if(!/[A-Za-zÀ-ÿ]{3}/.test(nome)||/^TOTAL\b/i.test(nome))continue;
+   informar('Lendo valores de '+nome+'…');const cells=[nome],sug=[];for(const i of indices){const r=await lerCelula(grade.colunas[i]+1,y,grade.colunas[i+1]-grade.colunas[i]-2,h,{numero:true});cells[i]=r.valor;sug[i]=r.sugestoes;}
+   rows.push(cells);sugestoes.push(sug);
+  }
+  if(!rows.length)throw Error('Nenhum colaborador foi identificado no print. Envie uma imagem mais nítida.');
+  const periodo=titulo.match(/Data\s*Ref\.?\s*:\s*(\d{2}\/\d{2}\/\d{4})\s*a\s*(\d{2}\/\d{2}\/\d{4})/i);
+  if(!periodo)throw Error('Não identifiquei o período do relatório no print. Inclua o título e a Data Ref.');
+  const iso=v=>v.split('/').reverse().join('-');
+  const d={arquivo:file.name,tipo:tecnico?'tecnico':'balcao',inicio:iso(periodo[1]),fim:iso(periodo[2]),linhas:[],formatoFonte:'imagem',revisaoImagem:{titulo,cabecalhos:hs,rows,sugestoes,grade,indices,labels}};
+  return concluirRevisaoPrintPix(d);
+
+ }finally{image.close();if(worker)await worker.terminate();}
+}
+
+export function concluirRevisaoPrintPix(doc){
+ const r=doc.revisaoImagem;if(!r)return doc;
+ const pendente=r.rows.some(row=>r.indices.some(i=>numeroBR(row[i])===null));
+ doc.leituraPendente=pendente;
+ if(pendente){doc.linhas=[];return doc;}
+ const resultado=analisarPaginas(paginasRelatorioImagemPix(r.titulo,r.cabecalhos,r.rows,r.grade),doc.arquivo);
+ Object.assign(doc,resultado,{formatoFonte:'imagem'});doc.linhas.forEach(l=>l.formatoFonte='imagem');return doc;
+}

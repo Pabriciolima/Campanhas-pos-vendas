@@ -92,3 +92,6 @@ export function recorteCabecalhoNpsGeral(anchor,gerado,w,h,words=[]) {
  return {left,right,top,bottom};
 }
 
+
+
+export {engine as carregarLeitorOcrPix};
