@@ -10,9 +10,16 @@ export function tipoRelatorioPix(file){
 export function moedaOcrRelatorioPix(texto){
  const s=String(texto||'').replace(/[−–—]/g,'-').replace(/\s|%/g,'');
  if(numeroBR(s)!==null)return s;
+ if(/^-?\d{1,3}(?:[.,]\d{3})+[.,]\d{2}$/.test(s)){const sinal=s.startsWith('-')?'-':'',digitos=s.replace(/[^0-9]/g,'');return sinal+digitos.slice(0,-2)+','+digitos.slice(-2);}
  if(/^-?\d+\.\d{2}$/.test(s))return s.replace('.',',');
  if(/^-?[\d.]+$/.test(s)){const sinal=s.startsWith('-')?'-':'',digitos=s.replace(/[^0-9]/g,'');if(digitos.length>=3)return sinal+digitos.slice(0,-2)+','+digitos.slice(-2);}
  return null;
+}
+export function selecionarValorOcrPrint(leituras){
+ const grupos=new Map();for(const l of leituras){if(!Number.isFinite(l.numero))continue;const g=grupos.get(l.numero)||[];g.push(l);grupos.set(l.numero,g);}
+ const candidatos=[...grupos.values()].filter(g=>g.length>=2&&g.some(l=>l.confianca>=60)).sort((a,b)=>b.length-a.length);
+ if(!candidatos.length||(candidatos[1]&&candidatos[1].length===candidatos[0].length))return '';
+ return candidatos[0].sort((a,b)=>b.confianca-a.confianca)[0].valor;
 }
 const grupos=xs=>{const a=[];for(const x of xs){const r=a.at(-1);if(r&&x-r.at(-1)<=2)r.push(x);else a.push([x]);}return a.map(r=>Math.round(r.reduce((s,n)=>s+n,0)/r.length));};
 export function localizarGradeRelatorioPix(data,w,h){
@@ -39,7 +46,7 @@ export function paginasRelatorioImagemPix(titulo,cabecalhos,rows,grade){
  const headers=cabecalhos.map(normalizar);const tipo=normalizar(titulo).includes('CONSULTOR TECNICO')?'tecnico':'balcao';
  const labels=tipo==='tecnico'?['VLR TOTAL','TICKET MEDIO','OBJETIVO M O','OBJETIVO PECAS']:['VALOR VENDA','OBJETIVO','RENT'];
  const indices=colunasFinanceirasPrint(cabecalhos,tipo);
- const items=[item(titulo,0,100,100),item('Vendedor',grade.colunas[0],0,grade.colunas[1]-grade.colunas[0])];
+ const items=[item(titulo.replace(/\b0\s*\.\s*S\s*\./gi,'O.S.'),0,100,100),item('Vendedor',grade.colunas[0],0,grade.colunas[1]-grade.colunas[0])];
  for(let i=1;i<headers.length;i++){const c=indices.indexOf(i);items.push(item(c>=0?(labels[c]==='RENT'?'%Rent.':labels[c]):'COLUNA '+i,grade.colunas[i],0,grade.colunas[i+1]-grade.colunas[i]));}
  for(let r=0;r<rows.length;r++){const cells=rows[r];items.push(item(cells[0],grade.colunas[0],-(r+1)*10,grade.colunas[1]-grade.colunas[0]));for(const i of indices){if(cells[i]===undefined)continue;items.push(item(cells[i],grade.colunas[i]+3,-(r+1)*10,Math.max(1,grade.colunas[i+1]-grade.colunas[i]-6)));}}
  return [{items}];
@@ -55,15 +62,21 @@ export async function lerPrintRelatorioPix(file,informar=()=>{}){
   const engine=await carregarLeitorOcrPix();worker=await engine.createWorker('eng',1,{workerPath:'https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist/worker.min.js',corePath:'https://cdn.jsdelivr.net/npm/tesseract.js-core@6.0.0'});
   const escala=Math.min(5,6500/image.width);
   async function lerCelula(x,y,w,h,{numero=false,bloco=false}={}){
-   const c=document.createElement('canvas');const fator=numero?6:escala;c.width=Math.max(1,Math.round(w*fator));c.height=Math.max(1,Math.round(h*fator));const ctx=c.getContext('2d');if(numero)ctx.imageSmoothingEnabled=false;ctx.fillStyle='white';ctx.fillRect(0,0,c.width,c.height);ctx.drawImage(original,x,y,w,h,0,0,c.width,c.height);
-   await worker.setParameters({tessedit_pageseg_mode:bloco?'6':'7',tessedit_char_whitelist:numero?'0123456789.,-%':'',preserve_interword_spaces:'1'});
-   if(!numero){const {data}=await worker.recognize(c,{}, {text:true});return data.text.trim().replace(/\s+/g,' ');}
-   const pixels=ctx.getImageData(0,0,c.width,c.height);
-   for(let i=0;i<pixels.data.length;i+=4){const v=pixels.data[i]*.299+pixels.data[i+1]*.587+pixels.data[i+2]*.114;pixels.data[i]=pixels.data[i+1]=pixels.data[i+2]=v<180?0:255;}ctx.putImageData(pixels,0,0);
-   const primeiro=moedaOcrRelatorioPix((await worker.recognize(c,{}, {text:true})).data.text);
-   await worker.setParameters({tessedit_pageseg_mode:'13'});
-   const segundo=moedaOcrRelatorioPix((await worker.recognize(c,{}, {text:true})).data.text);
-   return {valor:primeiro!==null&&segundo!==null&&numeroBR(primeiro)===numeroBR(segundo)?primeiro:'',sugestoes:[...new Set([primeiro,segundo].filter(Boolean))]};
+   const variantes=numero?[[3,180],[4,150],[6,180]]:[[escala,null]];
+   const leituras=[];
+   for(const [fator,limiar] of variantes){
+    // Borda branca e interpolação preservam vírgulas e hastes finas dos algarismos.
+    const pad=bloco?0:20,c=document.createElement('canvas');c.width=Math.max(1,Math.round(w*fator))+pad*2;c.height=Math.max(1,Math.round(h*fator))+pad*2;
+    const ctx=c.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,c.width,c.height);ctx.imageSmoothingEnabled=true;ctx.drawImage(original,x,y,w,h,pad,pad,c.width-pad*2,c.height-pad*2);
+    if(limiar){const pixels=ctx.getImageData(0,0,c.width,c.height);for(let i=0;i<pixels.data.length;i+=4){const v=pixels.data[i]*.299+pixels.data[i+1]*.587+pixels.data[i+2]*.114;pixels.data[i]=pixels.data[i+1]=pixels.data[i+2]=v<limiar?0:255;}ctx.putImageData(pixels,0,0);}
+    // PSM 13 e whitelist numérica alteravam os caracteres do relatório; PSM 7 lê a linha da célula.
+    await worker.setParameters({tessedit_pageseg_mode:bloco?'6':'7',tessedit_char_whitelist:'',preserve_interword_spaces:'1'});
+    const {data}=await worker.recognize(c,{}, {text:true});const texto=data.text.trim().replace(/\s+/g,' ');
+    if(!numero)return texto;
+    const valor=moedaOcrRelatorioPix(texto);if(valor!==null)leituras.push({valor,numero:numeroBR(valor),confianca:data.confidence||0});
+    const consenso=selecionarValorOcrPrint(leituras);if(consenso)return {valor:consenso,sugestoes:[...new Set(leituras.map(l=>l.valor))]};
+   }
+   return {valor:'',sugestoes:[...new Set(leituras.map(l=>l.valor))]};
   }
   informar('Lendo título e período do print…');const titulo=await lerCelula(0,0,image.width,grade.linhas[0],{bloco:true});
   const hs=[];for(let i=0;i<grade.colunas.length-1;i++)hs.push(await lerCelula(grade.colunas[i]+1,grade.linhas[0]+1,grade.colunas[i+1]-grade.colunas[i]-2,grade.linhas[1]-grade.linhas[0]-2));
@@ -93,3 +106,4 @@ export function concluirRevisaoPrintPix(doc){
  const resultado=analisarPaginas(paginasRelatorioImagemPix(r.titulo,r.cabecalhos,r.rows,r.grade),doc.arquivo);
  Object.assign(doc,resultado,{formatoFonte:'imagem'});doc.linhas.forEach(l=>l.formatoFonte='imagem');return doc;
 }
+

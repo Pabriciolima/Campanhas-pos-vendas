@@ -1,5 +1,5 @@
 import {instalarEntradaNpsPix} from './pix-importacao-nps-entrada.js?v=20261202-colar7';
-import {lerPrintRelatorioPix,tipoRelatorioPix,concluirRevisaoPrintPix} from './pix-importacao-relatorio-imagem.js?v=20261202-print6';
+import {lerPrintRelatorioPix,tipoRelatorioPix,concluirRevisaoPrintPix} from './pix-importacao-relatorio-imagem.js?v=20261202-ocr-legivel8';
 import {resumirNpsSemanaPix} from './pix-importacao-nps-semana.js?v=20261117-aviso1';
 import {criarMiniaturasPix,renderizarCartoesPix} from './pix-importacao-miniaturas.js?v=20261202-print6';
 import {escolherVersoesImportacaoPix} from './pix-importacao-comparacao.js?v=20261116-diaria2';
@@ -113,7 +113,7 @@ async function importar(files){
 function renderRevisaoPrintPix(){
  const target=$('#pin-print-revisao');if(!target)return;
  target.innerHTML=documentos.map((d,di)=>{const r=d.revisaoImagem;if(!r)return '';
- return `<section class="pin-group"><h3>Conferência do print · ${esc(d.arquivo)}</h3><p>Revise os nomes e os valores. Campos em branco precisam ser preenchidos antes de importar. ${d.preview?`<a href="${esc(d.preview)}" target="_blank" rel="noopener">Ampliar print original</a>`:''}</p><div class="pin-table-wrap"><table><thead><tr><th>Colaborador</th>${r.labels.map(l=>`<th>${esc(l)}</th>`).join('')}</tr></thead><tbody>${r.rows.map((row,ri)=>`<tr><td><input type="text" aria-label="Nome do colaborador no print" data-pin-print-doc="${di}" data-pin-print-row="${ri}" data-pin-print-col="0" value="${esc(row[0])}"></td>${r.indices.map((c,k)=>`<td><input type="text" inputmode="decimal" aria-label="${esc(r.labels[k])} de ${esc(row[0])}" data-pin-print-doc="${di}" data-pin-print-row="${ri}" data-pin-print-col="${c}" value="${esc(row[c]||'')}" placeholder="Confira no print" ${row[c]?'':'aria-invalid="true"'}>${!row[c]?'<small class="pin-pending">Leitura incerta · informe o valor do print</small>':''}</td>`).join('')}</tr>`).join('')}</tbody></table></div></section>`;
+ return `<section class="pin-group"><h3>Conferência do print · ${esc(d.arquivo)}</h3><p>${d.leituraPendente?'Algumas células precisam de revisão antes de importar.':'Valores preenchidos automaticamente. Confira os nomes e os valores antes de confirmar.'} ${d.preview?`<a href="${esc(d.preview)}" target="_blank" rel="noopener">Ampliar print original</a>`:''}</p><div class="pin-table-wrap"><table><thead><tr><th>Colaborador</th>${r.labels.map(l=>`<th>${esc(l)}</th>`).join('')}</tr></thead><tbody>${r.rows.map((row,ri)=>`<tr><td><input type="text" aria-label="Nome do colaborador no print" data-pin-print-doc="${di}" data-pin-print-row="${ri}" data-pin-print-col="0" value="${esc(row[0])}"></td>${r.indices.map((c,k)=>`<td><input type="text" inputmode="decimal" aria-label="${esc(r.labels[k])} de ${esc(row[0])}" data-pin-print-doc="${di}" data-pin-print-row="${ri}" data-pin-print-col="${c}" value="${esc(row[c]||'')}" placeholder="Confira no print" ${row[c]?'':'aria-invalid="true"'}>${!row[c]?'<small class="pin-pending">Leitura incerta · informe o valor do print</small>':''}</td>`).join('')}</tr>`).join('')}</tbody></table></div></section>`;
  }).join('');
 }
 function recalcular(){
@@ -254,6 +254,7 @@ function iniciar(){
  atualizarAcoes();
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',iniciar,{once:true});else iniciar();
+
 
 
 
