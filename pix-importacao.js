@@ -1,5 +1,6 @@
+import {lerPdfVisualPix,extrairTextoOuVisualPix} from './pix-importacao-pdf-visual.js?v=20261202-pdf-visual10';
 import {instalarEntradaNpsPix} from './pix-importacao-nps-entrada.js?v=20261202-colar7';
-import {lerPrintRelatorioPix,tipoRelatorioPix,concluirRevisaoPrintPix} from './pix-importacao-relatorio-imagem.js?v=20261202-cuiaba9';
+import {lerPrintRelatorioPix,tipoRelatorioPix,concluirRevisaoPrintPix} from './pix-importacao-relatorio-imagem.js?v=20261202-pdf-visual10';
 import {resumirNpsSemanaPix} from './pix-importacao-nps-semana.js?v=20261117-aviso1';
 import {criarMiniaturasPix,renderizarCartoesPix} from './pix-importacao-miniaturas.js?v=20261202-print6';
 import {escolherVersoesImportacaoPix} from './pix-importacao-comparacao.js?v=20261116-diaria2';
@@ -93,7 +94,7 @@ async function ler(file,token=geracao){
   return d;
  }
  const pdfjs=await leitor(),task=pdfjs.getDocument({data:new Uint8Array(await file.arrayBuffer())});
- try{const pdf=await task.promise;if(pdf.numPages>60)throw Error('Use relatórios com até 60 páginas.');const paginas=[];for(let n=1;n<=pdf.numPages;n++)paginas.push(await(await pdf.getPage(n)).getTextContent());const d=analisarPaginas(paginas,file.name),preview=await miniaturaPdfPix(pdf);if(token===geracao)miniaturasPix().atualizar(file.name,'pdf',{preview,paginas:pdf.numPages,tipo:d.tipo==='tecnico'?'Consultores técnicos':'Consultores de balcão',estado:'pronto'});return d;}finally{await task.destroy();}
+ try{const pdf=await task.promise;if(pdf.numPages>60)throw Error('Use relatórios com até 60 páginas.');const paginas=[];for(let n=1;n<=pdf.numPages;n++)paginas.push(await(await pdf.getPage(n)).getTextContent());const d=await extrairTextoOuVisualPix(paginas,()=>analisarPaginas(paginas,file.name),()=>lerPdfVisualPix(pdf,file.name,t=>{if(token===geracao)status(t);},()=>token===geracao)),preview=await miniaturaPdfPix(pdf);if(token===geracao)miniaturasPix().atualizar(file.name,'pdf',{preview,paginas:pdf.numPages,tipo:d.tipo==='tecnico'?'Consultores técnicos':'Consultores de balcão',estado:d.leituraPendente?'revisao':'pronto'});return d;}finally{await task.destroy();}
 }
 async function importar(files){
  if(ocupado||!files.length)return;
@@ -113,7 +114,7 @@ async function importar(files){
 function renderRevisaoPrintPix(){
  const target=$('#pin-print-revisao');if(!target)return;
  target.innerHTML=documentos.map((d,di)=>{const r=d.revisaoImagem;if(!r)return '';
- return `<section class="pin-group"><h3>Conferência do print · ${esc(d.arquivo)}</h3><p>${d.leituraPendente?'Algumas células precisam de revisão antes de importar.':'Valores preenchidos automaticamente. Confira os nomes e os valores antes de confirmar.'} ${d.preview?`<a href="${esc(d.preview)}" target="_blank" rel="noopener">Ampliar print original</a>`:''}</p><div class="pin-table-wrap"><table><thead><tr><th>Colaborador</th>${r.labels.map(l=>`<th>${esc(l)}</th>`).join('')}</tr></thead><tbody>${r.rows.map((row,ri)=>`<tr><td><input type="text" aria-label="Nome do colaborador no print" data-pin-print-doc="${di}" data-pin-print-row="${ri}" data-pin-print-col="0" value="${esc(row[0])}"></td>${r.indices.map((c,k)=>`<td><input type="text" inputmode="decimal" aria-label="${esc(r.labels[k])} de ${esc(row[0])}" data-pin-print-doc="${di}" data-pin-print-row="${ri}" data-pin-print-col="${c}" value="${esc(row[c]||'')}" placeholder="Confira no print" ${row[c]?'':'aria-invalid="true"'}>${!row[c]?'<small class="pin-pending">Leitura incerta · informe o valor do print</small>':''}</td>`).join('')}</tr>`).join('')}</tbody></table></div></section>`;
+ return `<section class="pin-group"><h3>Conferência da leitura · ${esc(d.arquivo)}</h3><p>${d.leituraPendente?'Algumas células precisam de revisão antes de importar.':'Valores preenchidos automaticamente. Confira os nomes e os valores antes de confirmar.'} ${d.preview?`<a href="${esc(d.preview)}" target="_blank" rel="noopener">Ampliar print original</a>`:''}</p><div class="pin-table-wrap"><table><thead><tr><th>Colaborador</th>${r.labels.map(l=>`<th>${esc(l)}</th>`).join('')}</tr></thead><tbody>${r.rows.map((row,ri)=>`<tr><td><input type="text" aria-label="Nome do colaborador no print" data-pin-print-doc="${di}" data-pin-print-row="${ri}" data-pin-print-col="0" value="${esc(row[0])}"></td>${r.indices.map((c,k)=>`<td><input type="text" inputmode="decimal" aria-label="${esc(r.labels[k])} de ${esc(row[0])}" data-pin-print-doc="${di}" data-pin-print-row="${ri}" data-pin-print-col="${c}" value="${esc(row[c]||'')}" placeholder="Confira no print" ${row[c]?'':'aria-invalid="true"'}>${!row[c]?'<small class="pin-pending">Leitura incerta · informe o valor do print</small>':''}</td>`).join('')}</tr>`).join('')}</tbody></table></div></section>`;
  }).join('');
 }
 function recalcular(){
@@ -254,6 +255,7 @@ function iniciar(){
  atualizarAcoes();
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',iniciar,{once:true});else iniciar();
+
 
 
 

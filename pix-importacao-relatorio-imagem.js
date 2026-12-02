@@ -112,7 +112,8 @@ export function concluirRevisaoPrintPix(doc){
  doc.leituraPendente=pendente;
  if(pendente){doc.linhas=[];return doc;}
  const resultado=analisarPaginas(paginasRelatorioImagemPix(r.titulo,r.cabecalhos,r.rows,r.grade),doc.arquivo);
- Object.assign(doc,resultado,{formatoFonte:'imagem'});doc.linhas.forEach(l=>l.formatoFonte='imagem');return doc;
+ const formato=doc.formatoFonte;Object.assign(doc,resultado,{formatoFonte:formato==='pdf-visual'?'pdf-visual':'imagem'});doc.linhas.forEach((l,i)=>{l.formatoFonte=doc.formatoFonte==='pdf-visual'?'pdf-visual':'imagem';if(r.paginasOrigem)l.pagina=r.paginasOrigem[i];});return doc;
 }
+
 
 
