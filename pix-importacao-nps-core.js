@@ -12,7 +12,12 @@ export function interpretarOcrNps(cabecalho,palavras,competencia,arquivo='Imagem
  let meta=h.find(w=>normalizar(w.text)==='META '+mes);
  if(!meta){const i=h.findIndex((w,i)=>normalizar(w.text)==='META'&&normalizar(h[i+1]?.text)===mes);if(i>=0)meta={text:'META '+mes,bbox:{...h[i].bbox,x1:h[i+1].bbox.x1}};}
  const realizado=h.find(w=>normalizar(w.text)===mes&&meta&&w.bbox.x0>meta.bbox.x1);
- if(!meta||!realizado)throw Error(`Não identifiquei as colunas META ${mes} e ${mes}. Envie a imagem completa com os títulos legíveis.`);
+ if(!meta||!realizado){
+  const textoCabecalho=h.map(w=>normalizar(w.text)).join(' ');
+  const mesLido=MESES.find(m=>new RegExp('META\\s*'+m+'\\b').test(textoCabecalho));
+  if(mesLido&&mesLido!==mes)throw Error(`O print individual é de ${mesLido}, mas os lançamentos são de ${mes} (${competencia}). Use o print da mesma competência ou ajuste a data dos lançamentos. Nenhum NPS foi importado.`);
+  throw Error(`Não identifiquei as colunas META ${mes} e ${mes}. Envie a imagem completa com os títulos legíveis.`);
+ }
  const anterior=h.filter(w=>w.bbox.x1<meta.bbox.x0).at(-1),proximo=h.find(w=>w.bbox.x0>realizado.bbox.x1);
  const min=anterior?(anterior.bbox.x1+meta.bbox.x0)/2:meta.bbox.x0-80;
  const meio=(meta.bbox.x1+realizado.bbox.x0)/2,max=proximo?(realizado.bbox.x1+proximo.bbox.x0)/2:realizado.bbox.x1+30;
@@ -24,12 +29,12 @@ export function interpretarOcrNps(cabecalho,palavras,competencia,arquivo='Imagem
   const cell=(a,b)=>ws.filter(w=>cx(w)>=a&&cx(w)<b).map(w=>w.text).join('');
   const metaValor=percentualNpsImportacao(cell(min,meio)),valor=percentualNpsImportacao(cell(meio,max));
   if(metaValor===null&&valor===null)continue;
-  const dn=ws.find(w=>/^\d{4}[A-Z]?$/.test(w.text)&&cx(w)<min);
+  const dn=ws.find(w=>/^\d{4}[A-Z]?(?:$|[\s-])/.test(w.text)&&cx(w)<min);
   const total=ws.some(w=>normalizar(w.text)==='TOTAL');
   if(total)continue;
   const nome=total?'TOTAL':ws.filter(w=>w.bbox.x0<(dn?.bbox.x0??min*.35)-3).map(w=>w.text).join(' ').trim();
   if(!nome)continue;
-  linhas.push({nome,dn:dn?.text||'',total,meta:metaValor,realizado:valor,competencia,arquivo,truncado:/\.{2,}|…/.test(nome),confianca:Math.min(...ws.filter(w=>cx(w)>=min&&cx(w)<max).map(w=>w.confidence??100)),erro:metaValor===null||valor===null?'Confira os percentuais: leitura incompleta.':''});
+  linhas.push({nome,dn:dn?.text.match(/^\d{4}[A-Z]?/)?.[0]||'',total,meta:metaValor,realizado:valor,competencia,arquivo,truncado:/\.{2,}|…/.test(nome),confianca:Math.min(...ws.filter(w=>cx(w)>=min&&cx(w)<max).map(w=>w.confidence??100)),erro:metaValor===null||valor===null?'Confira os percentuais: leitura incompleta.':''});
  }
  if(!linhas.length)throw Error('Nenhum resultado de NPS foi encontrado na imagem.');
  const dns=[...new Set(linhas.filter(r=>!r.total).map(r=>r.dn).filter(Boolean))];
@@ -96,9 +101,11 @@ export function interpretarOcrNpsGeral(cabecalho,palavras,competencia,arquivo='P
   const dn=normalizar(nome).match(/\bDN\s+(\d{4})\b/)?.[1];if(!dn)continue;
   const pct=(a,b)=>percentualNpsImportacao(ws.filter(w=>cx(w)>=a&&cx(w)<b).map(w=>w.text).join(''));
   const m=pct(min,meio),v=pct(meio,max);
-  linhas.push({nome,dn,total:false,geral:true,origem:'painel-unidade',meta:m,realizado:v,competencia,arquivo,erro:m==null?'Confira a meta do painel.':v==null?'Sem resultado de NPS: o cofrinho permanece aguardando. Não substitua ausência de pesquisa por zero.':''});
+  const recorte=(a,b)=>{const cells=ws.filter(w=>cx(w)>=a&&cx(w)<b);if(!cells.some(w=>/\d/.test(w.text)))return null;return {x0:Math.min(...cells.map(w=>w.bbox.x0)),y0:Math.min(...cells.map(w=>w.bbox.y0)),x1:Math.max(...cells.map(w=>w.bbox.x1)),y1:Math.max(...cells.map(w=>w.bbox.y1))};};
+  linhas.push({nome,dn,total:false,geral:true,origem:'painel-unidade',meta:m,realizado:v,competencia,arquivo,recortes:{meta:m===null?recorte(min,meio):null,realizado:v===null?recorte(meio,max):null},erro:m==null?'Confira a meta do painel.':v==null?'Sem resultado de NPS: o cofrinho permanece aguardando. Não substitua ausência de pesquisa por zero.':''});
  }
  if(!linhas.length)throw Error('Nenhuma unidade com NPS foi identificada no painel.');
  return {tipo:'geral',competencia,arquivo,linhas};
 }
+
 
