@@ -1,4 +1,4 @@
-import {analisarPaginas,normalizar,numeroBR} from './pix-importacao-core.js?v=20261202-print6';
+import {analisarPaginas,normalizar,numeroBR} from './pix-importacao-core.js?v=20261202-cuiaba9';
 import {carregarLeitorOcrPix} from './pix-importacao-nps-imagem.js?v=20261202-print6';
 export function tipoRelatorioPix(file){
  if(file.size>15*1024*1024)throw Error('Selecione PDF ou print de até 15 MB por arquivo.');
@@ -8,7 +8,7 @@ export function tipoRelatorioPix(file){
 }
 // Essas colunas do Apollo são impressas sempre com duas casas decimais.
 export function moedaOcrRelatorioPix(texto){
- const s=String(texto||'').replace(/[−–—]/g,'-').replace(/\s|%/g,'');
+ const s=String(texto||'').replace(/[−–—]/g,'-').replace(/\s|%/g,'').replace(/^(-?)R[$Ss]/,'$1');
  if(numeroBR(s)!==null)return s;
  if(/^-?\d{1,3}(?:[.,]\d{3})+[.,]\d{2}$/.test(s)){const sinal=s.startsWith('-')?'-':'',digitos=s.replace(/[^0-9]/g,'');return sinal+digitos.slice(0,-2)+','+digitos.slice(-2);}
  if(/^-?\d+\.\d{2}$/.test(s))return s.replace('.',',');
@@ -28,13 +28,14 @@ export function localizarGradeRelatorioPix(data,w,h){
  const linhas=grupos(ys);if(linhas.length<3)throw Error('Não identifiquei a grade do relatório. Envie o print completo, nítido e sem cortar as colunas.');
  const top=linhas[0],bottom=linhas.at(-1),pontos=[];for(let x=0;x<w;x++)if(cinza(x,top))pontos.push(x);
  const left=pontos[0],right=pontos.at(-1),xs=[];for(let x=left;x<=right;x++){let n=0;for(let y=top;y<=bottom;y++)if(cinza(x,y))n++;if(n>(bottom-top)*.6)xs.push(x);}
- const colunas=grupos(xs);if(colunas.length<5||colunas.length>45)throw Error('As colunas do print não ficaram legíveis. Envie uma imagem de melhor resolução.');
+ const colunas=grupos(xs);const minimo=Math.max(10,w*.012);while(colunas.length>2&&colunas[1]-colunas[0]<minimo)colunas.shift();while(colunas.length>2&&colunas.at(-1)-colunas.at(-2)<minimo)colunas.pop();if(colunas.length<5||colunas.length>45)throw Error('As colunas do print não ficaram legíveis. Envie uma imagem de melhor resolução.');
  return {linhas,colunas};
 }
 function distancia(a,b){const d=Array.from({length:b.length+1},(_,i)=>i);for(let i=1;i<=a.length;i++){let ant=d[0];d[0]=i;for(let j=1;j<=b.length;j++){const velho=d[j];d[j]=Math.min(d[j]+1,d[j-1]+1,ant+(a[i-1]===b[j-1]?0:1));ant=velho;}}return d[b.length];}
 export function colunasFinanceirasPrint(cabecalhos,tipo){
  const labels=tipo==='tecnico'?['VLR TOTAL','TICKET MEDIO','OBJETIVO M O','OBJETIVO PECAS']:['VALOR VENDA','OBJETIVO','RENT'];
  let anterior=0;return labels.map(label=>{
+  if(label==='RENT'){const porcentagem=cabecalhos.findIndex((h,i)=>i>anterior&&/%/.test(h)&&normalizar(h).replace(/^PERC RENT$/,'RENT')==='RENT');if(porcentagem>=0){anterior=porcentagem;return porcentagem;}const duplas=cabecalhos.map((h,i)=>({i,n:normalizar(h)})).filter(h=>h.i>anterior&&h.n==='RENT');if(duplas.length===2&&duplas[1].i===duplas[0].i+1){anterior=duplas[1].i;return anterior;}throw Error('Não identifiquei a coluna percentual % Rent. no print. O valor Rent. em reais não é margem.');}
   const alvo=label.replace(/ /g,''),max=label==='VLR TOTAL'?2:Math.ceil(alvo.length*.35);
   const i=cabecalhos.findIndex((h,i)=>i>anterior&&distancia(normalizar(h).replace(/^VI[ER] /,'VLR ').replace(/^PERC RENT$/,'RENT').replace(/ /g,''),alvo)<=max);
   if(i<0)throw Error('Cabeçalhos financeiros ilegíveis no print. Envie uma imagem mais nítida, sem cortar a tabela.');
@@ -79,10 +80,17 @@ export async function lerPrintRelatorioPix(file,informar=()=>{}){
    return {valor:'',sugestoes:[...new Set(leituras.map(l=>l.valor))]};
   }
   informar('Lendo título e período do print…');const titulo=await lerCelula(0,0,image.width,grade.linhas[0],{bloco:true});
-  const hs=[];for(let i=0;i<grade.colunas.length-1;i++)hs.push(await lerCelula(grade.colunas[i]+1,grade.linhas[0]+1,grade.colunas[i+1]-grade.colunas[i]-2,grade.linhas[1]-grade.linhas[0]-2));
   const tecnico=normalizar(titulo).includes('CONSULTOR TECNICO'),labels=tecnico?['VLR TOTAL','TICKET MEDIO','OBJETIVO M O','OBJETIVO PECAS']:['VALOR VENDA','OBJETIVO','RENT'];
-  const indices=colunasFinanceirasPrint(hs,tecnico?'tecnico':'balcao');
-  const rows=[],sugestoes=[];for(let j=1;j<grade.linhas.length-1;j++){
+  let hs,indices,headerIndex=-1,erroCabecalho;
+  for(let linha=0;linha<Math.min(4,grade.linhas.length-1);linha++){
+   const y=grade.linhas[linha]+1,h=grade.linhas[linha+1]-grade.linhas[linha]-2;if(h<6)continue;
+   const primeiro=await lerCelula(grade.colunas[0]+1,y,grade.colunas[1]-grade.colunas[0]-2,h);
+   if(!primeiro||normalizar(primeiro)==='GRADE')continue;
+   const cabecalhos=[primeiro];for(let i=1;i<grade.colunas.length-1;i++)cabecalhos.push(await lerCelula(grade.colunas[i]+1,y,grade.colunas[i+1]-grade.colunas[i]-2,h));
+   try{indices=colunasFinanceirasPrint(cabecalhos,tecnico?'tecnico':'balcao');hs=cabecalhos;headerIndex=linha;break;}catch(e){erroCabecalho=e;}
+  }
+  if(headerIndex<0)throw erroCabecalho||Error('Não identifiquei o cabeçalho Vendedor e suas colunas financeiras no print.');
+  const rows=[],sugestoes=[];for(let j=headerIndex+1;j<grade.linhas.length-1;j++){
    const y=grade.linhas[j]+1,h=grade.linhas[j+1]-grade.linhas[j]-2;if(h<6)continue;
    const nome=await lerCelula(grade.colunas[0]+1,y,grade.colunas[1]-grade.colunas[0]-2,h);if(!/[A-Za-zÀ-ÿ]{3}/.test(nome)||/^TOTAL\b/i.test(nome))continue;
    informar('Lendo valores de '+nome+'…');const cells=[nome],sug=[];for(const i of indices){const r=await lerCelula(grade.colunas[i]+1,y,grade.colunas[i+1]-grade.colunas[i]-2,h,{numero:true});cells[i]=r.valor;sug[i]=r.sugestoes;}
@@ -106,4 +114,5 @@ export function concluirRevisaoPrintPix(doc){
  const resultado=analisarPaginas(paginasRelatorioImagemPix(r.titulo,r.cabecalhos,r.rows,r.grade),doc.arquivo);
  Object.assign(doc,resultado,{formatoFonte:'imagem'});doc.linhas.forEach(l=>l.formatoFonte='imagem');return doc;
 }
+
 

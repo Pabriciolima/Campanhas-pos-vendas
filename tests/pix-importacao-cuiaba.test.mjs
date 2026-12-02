@@ -1,0 +1,12 @@
+import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';
+import {analisarPaginas,alinharPaginaRelatorioPix} from '../pix-importacao-core.js';
+import {concluirRevisaoPrintPix,colunasFinanceirasPrint,localizarGradeRelatorioPix,moedaOcrRelatorioPix} from '../pix-importacao-relatorio-imagem.js';
+const f=JSON.parse(fs.readFileSync(new URL('./fixtures/cuiaba-relatorios.json',import.meta.url),'utf8'));
+const valores=r=>r.linhas.map(l=>[l.realizado,l.meta,l.margem]);
+const esperado=[[16617.27,24074.07,28.26],[6275.54,14814.81,33.81],[20443.61,0,-12.94]];
+test('PDF real de Cuiabá com texto a 90° lê as três vendas, metas e percentuais',()=>{assert.deepEqual(valores(analisarPaginas(f.pages,'pecas.pdf')),esperado);});
+test('print real de Cuiabá e PDF retornam os mesmos valores, sem campos financeiros manuais',()=>{const d=structuredClone(f.doc);assert.equal(d.leituraPendente,false);concluirRevisaoPrintPix(d);assert.deepEqual(valores(d),esperado);assert.deepEqual(colunasFinanceirasPrint(d.revisaoImagem.cabecalhos,'balcao'),[1,2,10]);});
+test('rotação é normalizada para qualquer filial: 0°, 90°, 180° e 270°',()=>{const pagina=alinharPaginaRelatorioPix(f.pages[0]);for(const graus of [0,90,180,270]){const a=graus*Math.PI/180,c=Math.cos(a),s=Math.sin(a);const p={items:pagina.items.map(i=>{const t=i.transform;return {...i,transform:[t[0]*c,t[0]*s,-t[3]*s,t[3]*c,t[4]*c-t[5]*s,t[4]*s+t[5]*c]};})};assert.deepEqual(valores(analisarPaginas([p])),esperado);}});
+test('margem usa % Rent. e jamais o valor Rent. em reais',()=>{assert.deepEqual(colunasFinanceirasPrint(['Vendedor','Valor Venda','Objetivo','Rent.','% Rent.'],'balcao'),[1,2,4]);assert.throws(()=>colunasFinanceirasPrint(['Vendedor','Valor Venda','Objetivo','Rent.'],'balcao'),/percentual/);});
+test('bordas da página não viram coluna de vendedor; conserva a grade interna',()=>{const w=1200,h=220,p=new Uint8ClampedArray(w*h*4).fill(255);const preto=(x,y)=>{const i=(y*w+x)*4;p[i]=p[i+1]=p[i+2]=100;};for(let y=0;y<h;y++){preto(0,y);preto(w-1,y);}for(const y of [80,105,130,155,180,200])for(let x=10;x<=1190;x++)preto(x,y);for(const x of [10,210,350,500,650,800,1000,1190])for(let y=80;y<=200;y++)preto(x,y);const g=localizarGradeRelatorioPix(p,w,h);assert.equal(g.colunas[0],10);assert.equal(g.colunas.at(-1),1190);});
+test('símbolo monetário RS reconhecido por OCR não descarta valor válido',()=>{assert.equal(moedaOcrRelatorioPix('RS 16.617,27'),'16.617,27');assert.equal(moedaOcrRelatorioPix('Rs 0,00'),'0,00');});

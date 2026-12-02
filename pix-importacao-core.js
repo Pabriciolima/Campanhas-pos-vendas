@@ -19,7 +19,14 @@ export function cargoTipo(cargo) {
  return 'outro';
 }
 function iso(s){const [d,m,y]=s.split('/');const v=`${y}-${m}-${d}`;if(new Date(v+'T12:00:00Z').toISOString().slice(0,10)!==v)throw Error('Data inválida no relatório.');return v;}
+export function alinharPaginaRelatorioPix(pagina){
+ const ancora=pagina.items.find(i=>normalizar(i.str)==='VENDEDOR');if(!ancora)return pagina;
+ const [a,b]=ancora.transform,angulo=Math.atan2(b,a);if(Math.abs(angulo)<.00001)return pagina;
+ const cos=Math.cos(angulo),sen=Math.sin(angulo);
+ return {...pagina,items:pagina.items.map(i=>{const t=i.transform,x=t[4],y=t[5];return {...i,transform:[Math.hypot(t[0],t[1]),0,0,Math.hypot(t[2],t[3]),x*cos+y*sen,-x*sen+y*cos]};})};
+}
 export function analisarPaginas(paginas, arquivo='Relatório.pdf') {
+ paginas=paginas.map(alinharPaginaRelatorioPix);
  const textos=paginas.flatMap(p=>p.items.map(i=>i.str)).join(' ');
  const n=normalizar(textos);
  const tipo=n.includes('CONSULTOR TECNICO')&&n.includes('O S FATURADAS')?'tecnico':n.includes('VENDA DE PECAS POR VENDEDOR')?'balcao':null;
@@ -92,4 +99,5 @@ export function consolidar(documentos, participantes, nucleos=[], vinculos={}, e
  }
  return {linhas:saida,pendencias,ignorados,periodo:documentos[0]?{inicio:documentos[0].inicio,fim:documentos[0].fim}:null};
 }
+
 
