@@ -1,14 +1,14 @@
 import {resumirNpsSemanaPix} from './pix-importacao-nps-semana.js?v=20261117-aviso1';
 import {criarMiniaturasPix,renderizarCartoesPix} from './pix-importacao-miniaturas.js?v=20261116-miniaturas1';
 import {escolherVersoesImportacaoPix} from './pix-importacao-comparacao.js?v=20261116-diaria2';
-import {lerImagemNps,lerImagemNpsGeral} from './pix-importacao-nps-imagem.js?v=20261202-nps-semanal3';
-import {vincularNps,aplicarNpsImportacao,percentualNpsImportacao} from './pix-importacao-nps-core.js?v=20261202-nps-semanal3';
+import {lerImagemNps,lerImagemNpsGeral} from './pix-importacao-nps-imagem.js?v=20261202-remover-nps4';
+import {vincularNps,aplicarNpsImportacao,percentualNpsImportacao} from './pix-importacao-nps-core.js?v=20261202-remover-nps4';
 import {analisarPaginas,consolidar,cargoTipo,normalizar} from './pix-importacao-core.js?v=20261125-coordenador1';
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const moeda=n=>n==null?'—':n.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 let documentos=[],base=null,resultado=null,vinculos={},excluidos=new Set(),ocupado=false,salvo=false,geracao=0,fase='',arquivosImportacao=[],pdfPromise,npsDocs=[],npsLinks={},npsLidos=[];
-const npsAtivos=()=>npsDocs.filter(d=>d.tipo!=='geral'||Number($('#pin-semana').value)===4);
+const npsAtivos=()=>npsDocs.filter(d=>(d.tipo!=='geral'||Number($('#pin-semana').value)===4)&&d.linhas.some(r=>!r.total&&!r.excluidoImportacao));
 const aptos=()=>resultado?.linhas.filter(r=>r.completo)||[];
 
 let painelMiniaturas;
@@ -60,7 +60,7 @@ function atualizarAcoes(){
  $('#pin-data').disabled=ocupado||salvo;$('#pin-arquivos').disabled=ocupado;$('#pin-semana').disabled=ocupado||salvo;$('#pin-conferido').disabled=ocupado||salvo;$('#pin-limpar').disabled=ocupado;$('#pin-cancelar').disabled=ocupado&&['gravacao','conferencia'].includes(fase);$('#pin-fechar').disabled=ocupado&&['gravacao','conferencia'].includes(fase);
  $('#pin-nps-geral-area').hidden=Number($('#pin-semana').value)!==4;$('#pin-nps-geral-arquivos').disabled=ocupado||salvo;
  $('#pin-nps-arquivos').disabled=ocupado||salvo;$('#pin-nps-limpar').disabled=ocupado||salvo;$('#pin-nps-conferido').disabled=ocupado||salvo;
- $('#pin-nps-previa').querySelectorAll('input,select').forEach(b=>b.disabled=ocupado||salvo);
+ $('#pin-nps-previa').querySelectorAll('input,select,[data-pin-nps-remover],[data-pin-nps-restaurar]').forEach(b=>b.disabled=ocupado||salvo);
  $('#pin-resultados').querySelectorAll('button,select').forEach(b=>b.disabled=ocupado||salvo);
  $('#pin-pendencias').querySelectorAll('select').forEach(b=>b.disabled=ocupado||salvo);
  $('#pin-removidos').querySelectorAll('button').forEach(b=>b.disabled=ocupado||salvo);
@@ -181,11 +181,12 @@ async function importarNps(files,geral=false){
 }
 function renderNps(){
  const target=$('#pin-nps-previa');
- if(!npsLidos.length){target.replaceChildren();return;}
+ const removidos=npsDocs.flatMap((d,di)=>d.linhas.map((r,ri)=>({...r,key:`${di}:${ri}`}))).filter(r=>r.excluidoImportacao);
+ if(!npsLidos.length&&!removidos.length){target.replaceChildren();return;}
  const filiais=[...new Set(base.participantes.map(p=>p.filial))];
- const tabela=rows=>`<div class="pin-table-wrap"><table><thead><tr><th>Nome / unidade</th><th>Meta (%)</th><th>Realizado (%)</th><th>Vínculo / conferência</th></tr></thead><tbody>${rows.map(r=>`<tr><td><strong>${esc(r.nomeCadastro||r.nome)}</strong><small>${esc(r.filial||r.dn||'Unidade não identificada')}</small><small>${esc(r.arquivo)}</small></td><td><input aria-label="Meta NPS de ${esc(r.nome)}" type="number" min="-100" max="100" step="0.01" data-pin-nps-linha="${r.key}" data-pin-nps-campo="meta" value="${r.meta??''}"></td><td><input aria-label="Realizado NPS de ${esc(r.nome)}" type="number" min="-100" max="100" step="0.01" data-pin-nps-linha="${r.key}" data-pin-nps-campo="realizado" value="${r.realizado??''}"></td><td>${r.geral?`<small>S4 · ${esc(r.filiais?.join(' / ')||'Vincule a unidade abaixo')}</small>${!r.vinculado?`<select aria-label="Unidade do NPS geral" data-pin-nps-link="${r.key}"><option value="">Selecione a unidade</option>${filiais.map(f=>`<option value="${esc(f)}">${esc(f)}</option>`).join('')}</select>`:''}${(r.filiais||[]).map(f=>`<button type="button" class="pin-review" data-pin-nps-geral="${r.key}" data-pin-nps-filial="${esc(f)}" ${!r.vinculado||r.erro?'disabled':''}>Conferir NPS geral · ${esc(f)}</button>`).join('')}<small>Revisão oficial do fechamento S4. Mantém a proteção já existente.</small>`:`<select aria-label="Colaborador do NPS" data-pin-nps-link="${r.key}"><option value="">Selecione o colaborador</option>${base.participantes.map(p=>`<option ${String(p.id)===String(r.funcionarioId)?'selected':''} value="${esc(p.id)}">${esc(p.nome)} · ${esc(p.filial)}${p.usaNps?'':' · sem NPS'}</option>`).join('')}</select><small>${esc(r.motivo||'Nome vinculado ao cadastro')}</small>`}${r.erro?`<small class="pin-pending">${esc(r.erro)}</small>`:''}</td></tr>`).join('')}</tbody></table></div>`;
+ const tabela=rows=>`<div class="pin-table-wrap"><table><thead><tr><th>Nome / unidade</th><th>Meta (%)</th><th>Realizado (%)</th><th>Vínculo / conferência</th><th>Ações</th></tr></thead><tbody>${rows.map(r=>`<tr><td><strong>${esc(r.nomeCadastro||r.nome)}</strong><small>${esc(r.filial||r.dn||'Unidade não identificada')}</small><small>${esc(r.arquivo)}</small></td><td><input aria-label="Meta NPS de ${esc(r.nome)}" type="number" min="-100" max="100" step="0.01" data-pin-nps-linha="${r.key}" data-pin-nps-campo="meta" value="${r.meta??''}"></td><td><input aria-label="Realizado NPS de ${esc(r.nome)}" type="number" min="-100" max="100" step="0.01" data-pin-nps-linha="${r.key}" data-pin-nps-campo="realizado" value="${r.realizado??''}"></td><td>${r.geral?`<small>S4 · ${esc(r.filiais?.join(' / ')||'Vincule a unidade abaixo')}</small>${!r.vinculado?`<select aria-label="Unidade do NPS geral" data-pin-nps-link="${r.key}"><option value="">Selecione a unidade</option>${filiais.map(f=>`<option value="${esc(f)}">${esc(f)}</option>`).join('')}</select>`:''}${(r.filiais||[]).map(f=>`<button type="button" class="pin-review" data-pin-nps-geral="${r.key}" data-pin-nps-filial="${esc(f)}" ${!r.vinculado||r.erro?'disabled':''}>Conferir NPS geral · ${esc(f)}</button>`).join('')}<small>Revisão oficial do fechamento S4. Mantém a proteção já existente.</small>`:`<select aria-label="Colaborador do NPS" data-pin-nps-link="${r.key}"><option value="">Selecione o colaborador</option>${base.participantes.map(p=>`<option ${String(p.id)===String(r.funcionarioId)?'selected':''} value="${esc(p.id)}">${esc(p.nome)} · ${esc(p.filial)}${p.usaNps?'':' · sem NPS'}</option>`).join('')}</select><small>${esc(r.motivo||'Nome vinculado ao cadastro')}</small>`}${r.erro?`<small class="pin-pending">${esc(r.erro)}</small>`:''}</td><td><button type="button" class="pin-remove" data-pin-nps-remover="${r.key}" aria-label="Remover NPS de ${esc(r.nomeCadastro||r.nome)} desta importação" title="Remover somente deste lote; mantém o NPS já salvo">× Remover</button></td></tr>`).join('')}</tbody></table></div>`;
  const individuais=npsLidos.filter(r=>!r.geral),gerais=npsLidos.filter(r=>r.geral);
- target.innerHTML=(individuais.length?`<h3>NPS individual · Semana ${esc($('#pin-semana').value)} · ${esc((($('#pin-data').value||resultado?.periodo?.inicio||'').slice(0,7)))}</h3>`+tabela(individuais):'')+(gerais.length?'<h3>NPS geral das unidades · fechamento S4</h3>'+tabela(gerais):'')+'<p class="pin-nps-help">O TOTAL da imagem dos consultores é desconsiderado. O NPS geral usa exclusivamente o painel por unidade, na Semana 4. Somente cargos com bônus de NPS recebem esses indicadores.</p>';
+ target.innerHTML=(individuais.length?`<h3>NPS individual · Semana ${esc($('#pin-semana').value)} · ${esc((($('#pin-data').value||resultado?.periodo?.inicio||'').slice(0,7)))}</h3>`+tabela(individuais):'')+(gerais.length?'<h3>NPS geral das unidades · fechamento S4</h3>'+tabela(gerais):'')+(removidos.length?`<details class="pin-nps-help" open><summary>${removidos.length} NPS removido(s) deste lote</summary><p>Os valores já salvos serão mantidos.</p>${removidos.map(r=>`<p><span>${esc(r.nome)} · ${esc(r.arquivo)}</span> <button type="button" class="pin-review" data-pin-nps-restaurar="${r.key}" aria-label="Restaurar NPS de ${esc(r.nome)}">Desfazer</button></p>`).join('')}</details>`:'')+'<p class="pin-nps-help">O TOTAL da imagem dos consultores é desconsiderado. O NPS geral usa exclusivamente o painel por unidade, na Semana 4. Somente cargos com bônus de NPS recebem esses indicadores.</p>';
 }
 function iniciar(){
  const container=$('#pix-lancamentos .panel');if(!container||$('#pixImportacaoNova'))return;
@@ -205,6 +206,14 @@ function iniciar(){
  area.addEventListener('click',e=>{
   const geral=e.target.closest('[data-pin-nps-geral]');if(geral&&!ocupado){const r=npsLidos.find(r=>r.key===geral.dataset.pinNpsGeral);if(r&&r.vinculado&&!r.erro){if(typeof window.conferirNpsFilialImportacao!=='function'){status('Atualize a página para abrir a conferência do NPS geral.',true);return;}Promise.resolve(window.conferirNpsFilialImportacao({filial:geral.dataset.pinNpsFilial||r.filial,competencia:r.competencia,meta:r.meta,realizado:r.realizado,semana:Number($('#pin-semana').value),origem:r.origem})).catch(e=>status(e.message,true));}return;}
   if(ocupado||salvo)return;
+  const removerNps=e.target.closest('[data-pin-nps-remover]'),restaurarNps=e.target.closest('[data-pin-nps-restaurar]');
+  if(removerNps||restaurarNps){
+   const key=(removerNps||restaurarNps).dataset[removerNps?'pinNpsRemover':'pinNpsRestaurar'];
+   const [di,ri]=key.split(':').map(Number),r=npsDocs[di]?.linhas[ri];if(!r)return;
+   r.excluidoImportacao=!!removerNps;
+   $('#pin-nps-conferido').checked=false;$('#pin-conferido').checked=false;
+   recalcular();return;
+  }
   const remove=e.target.closest('[data-pin-remover]'),restore=e.target.closest('[data-pin-restaurar]');
   if(remove){const id=remove.dataset.pinRemover;const p=base.participantes.find(p=>String(p.id)===id);excluidos.add(id);if(p&&cargoTipo(p.cargo)==='gerente')base.participantes.filter(x=>cargoTipo(x.cargo)==='gerente'&&normalizar(x.nome)===normalizar(p.nome)).forEach(x=>excluidos.add(String(x.id)));recalcular();}
   if(restore){excluidos.delete(restore.dataset.pinRestaurar);recalcular();}
@@ -212,6 +221,7 @@ function iniciar(){
  atualizarAcoes();
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',iniciar,{once:true});else iniciar();
+
 
 
 

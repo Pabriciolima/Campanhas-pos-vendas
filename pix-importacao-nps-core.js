@@ -48,7 +48,7 @@ export function vincularNps(documentos,participantes,vinculos={}){
   const key=`${di}:${ri}`,manual=vinculos[key];
   const filiais=[...new Set(participantes.filter(p=>String(p.dn||'').trim()===r.dn).map(p=>p.filial))];
   // O total da lista de consultores não é uma fonte autorizada de NPS geral.
-  if(r.total)return;
+  if(r.total||r.excluidoImportacao===true)return;
   if(doc.tipo==='geral' && r.origem==='painel-unidade'){
     const compacto=v=>normalizar(v).replace(/ /g,'');
     const declaradas=participantes.filter(p=>compacto(r.nome).includes(compacto(p.filial))).map(p=>p.filial);
@@ -108,6 +108,7 @@ export function interpretarOcrNpsGeral(cabecalho,palavras,competencia,arquivo='P
  if(!linhas.length)throw Error('Nenhuma unidade com NPS foi identificada no painel.');
  return {tipo:'geral',competencia,arquivo,linhas};
 }
+
 
 
 
