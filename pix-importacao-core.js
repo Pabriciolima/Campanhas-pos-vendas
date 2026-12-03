@@ -65,8 +65,12 @@ export function analisarPaginas(paginas, arquivo='Relatório.pdf') {
 }
 // Mesmo conjunto de palavras, sem aproximação, abreviação ou mudança de letras.
 // Apenas candidato único do setor pode ser vinculado; homônimos continuam pendentes.
+export const ativoImportacaoPix=p=>p?.ativo!==false&&p?.ativo!=='false';
+export function nomeAliasImportacaoPix(p,nome,tipo){
+ return (Array.isArray(p.aliasesImportacaoPix)?p.aliasesImportacaoPix:[]).some(a=>normalizar(a.nome)===normalizar(nome)&&normalizar(a.filial)===normalizar(p.filial)&&(a.tipo===tipo||tipo==='nps'&&a.tipo===cargoTipo(p.cargo)));
+}
 export function candidatosNomeImportacaoPix(linha,participantes){
- const nome=normalizar(linha.nome),exatos=participantes.filter(p=>normalizar(p.nome)===nome);
+ const nome=normalizar(linha.nome),exatos=participantes.filter(p=>normalizar(p.nome)===nome||nomeAliasImportacaoPix(p,nome,linha.tipo));
  if(exatos.length)return {candidatos:exatos,variacao:false};
  const palavras=v=>normalizar(v).split(' ').sort().join('|');
  if(nome.split(' ').length<3)return {candidatos:[],variacao:false};
@@ -76,8 +80,8 @@ export function consolidar(documentos, participantes, nucleos=[], vinculos={}, e
  const periodos=new Set(documentos.map(d=>d.inicio+'|'+d.fim));if(periodos.size>1)throw Error('Importe documentos do mesmo período. Os arquivos atuais têm datas diferentes.');
  const ativos=participantes.filter(p=>p.ativo!==false&&p.ativo!=='false');const individuais=[],semMovimento=[],pendencias=[],ignorados=[],vistos=new Set();
  documentos.forEach((doc,di)=>doc.linhas.forEach((r,ri)=>{
-  const key=`${di}:${ri}`,correspondencia=candidatosNomeImportacaoPix(r,ativos),candidatos=correspondencia.candidatos;
-  const manual=vinculos[key];if(manual==='__ignorar__'){ignorados.push({...r,key,motivo:'Fora da campanha, confirmado na conferência.'});return;}const p=manual?ativos.find(p=>String(p.id)===String(manual)):candidatos.length===1?candidatos[0]:null;
+  const key=`${di}:${ri}`,correspondencia=candidatosNomeImportacaoPix(r,participantes),candidatos=correspondencia.candidatos;
+  const manual=vinculos[key];if(manual==='__ignorar__'){ignorados.push({...r,key,motivo:'Fora da campanha, confirmado na conferência.'});return;}if(candidatos.length&&candidatos.every(p=>!ativoImportacaoPix(p))&&!manual){ignorados.push({...r,key,motivo:'Cadastro inativo: não será importado.'});return;}const p=manual?ativos.find(p=>String(p.id)===String(manual)):candidatos.length===1&&ativoImportacaoPix(candidatos[0])?candidatos[0]:null;
   if(!p&&Number.isFinite(r.realizado)&&r.realizado<=0){ignorados.push({...r,key,motivo:'Sem movimento no relatório (realizado zerado ou negativo): não será considerado dia trabalhado.'});return;}
   if(!p){pendencias.push({...r,key,motivo:candidatos.length?'Nome presente em mais de uma filial. Selecione o cadastro correto.':'Nome não localizado. Selecione o cadastro ou deixe fora da importação.'});return;}
   if(excluidos.has(String(p.id))){ignorados.push({...r,key,motivo:'Removido deste lote de importação.'});return;}
@@ -86,7 +90,7 @@ export function consolidar(documentos, participantes, nucleos=[], vinculos={}, e
   const identidade=[p.id,r.tipo,r.inicio,r.fim].join('|');
   if(vistos.has(identidade))throw Error(`Linha duplicada para ${p.nome}. Remova o documento repetido.`);vistos.add(identidade);
   if(Number.isFinite(r.realizado)&&r.realizado<=0){semMovimento.push({...r,filial:p.filial});ignorados.push({...r,key,nome:p.nome,filial:p.filial,motivo:'Sem movimento no relatório (realizado zerado ou negativo): não será considerado dia trabalhado.'});return;}
-  individuais.push({...r,key,funcionarioId:p.id,nome:p.nome,filial:p.filial,cargo:p.cargo,dn:p.dn,origem:'Individual',vinculoNome:manual?'manual':correspondencia.variacao?'mesmas-palavras':'exato',arquivosDetalhes:[{nome:r.arquivo,pagina:r.pagina,tipo:r.formatoFonte==='imagem'?'imagem':'pdf'}],arquivos:r.arquivo?[r.arquivo]:[],fontes:[r.nome],completo:true});
+  individuais.push({...r,key,funcionarioId:p.id,nome:p.nome,filial:p.filial,cargo:p.cargo,dn:p.dn,origem:'Individual',vinculoNome:manual?'manual':nomeAliasImportacaoPix(p,r.nome,r.tipo)?'salvo':correspondencia.variacao?'mesmas-palavras':'exato',arquivosDetalhes:[{nome:r.arquivo,pagina:r.pagina,tipo:r.formatoFonte==='imagem'?'imagem':'pdf'}],arquivos:r.arquivo?[r.arquivo]:[],fontes:[r.nome],completo:true});
  }));
  const saida=[...individuais];const cobertura=[...individuais,...semMovimento];const filiais=new Set(cobertura.map(r=>normalizar(r.filial)));
  for(const p of ativos){
