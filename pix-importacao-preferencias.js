@@ -1,6 +1,6 @@
-import {normalizar,cargoTipo,ativoImportacaoPix} from './pix-importacao-core.js?v=20261203-preferencias13';
+import {normalizar,cargoTipo,ativoImportacaoPix,candidatosNomeImportacaoPix} from './pix-importacao-core.js?v=20261203-preferencias13';
 // Altera somente o cadastro selecionado, preservando os demais campos e todo o histórico financeiro.
-export function criarPreferenciasImportacaoPix(cliente,{agora=()=>new Date().toISOString()}={}){
+export function criarPreferenciasImportacaoPix(cliente,{agora=()=>new Date().toISOString(),filiais=[]}={}){
  async function alterar(esperado,aplicar){
   if(!esperado?.id||!esperado.filial)throw Error('Selecione o cadastro e a filial antes de continuar.');
   const {data:row,error}=await cliente.from('pix_funcionarios').select('id,dados,ativo,updated_at').eq('id',esperado.id).single();
@@ -26,6 +26,21 @@ export function criarPreferenciasImportacaoPix(cliente,{agora=()=>new Date().toI
     return {...atual,aliasesImportacaoPix:novos,atualizadoEm:agora()};
    });
   },
-  async inativar(p){return alterar(p,atual=>({...atual,ativo:false,atualizadoEm:agora(),inativacaoImportacaoPix:{em:agora(),filial:atual.filial}}));}
+  async inativar(p){return alterar(p,atual=>({...atual,ativo:false,atualizadoEm:agora(),inativacaoImportacaoPix:{em:agora(),filial:atual.filial}}));},
+  async excluirNome({nome,tipo,filial}){
+   nome=String(nome||'').trim();const unidade=filiais.find(f=>normalizar(f.unidade)===normalizar(filial));
+   if(normalizar(nome).length<3||nome.length>240||!['tecnico','balcao'].includes(tipo)||!unidade)throw Error('Confirme o nome, o setor e uma filial válida.');
+   const rows=[];for(let offset=0;;offset+=500){const {data,error}=await cliente.from('pix_funcionarios').select('id,dados,ativo,updated_at').order('id').range(offset,offset+499);if(error)throw error;rows.push(...data);if(data.length<500)break;}
+   const ps=rows.map(r=>({...r.dados,id:r.id,ativo:r.ativo!==false&&r.dados?.ativo!==false&&r.dados?.ativo!=='false'})).filter(p=>normalizar(p.filial)===normalizar(unidade.unidade));
+   const candidatos=candidatosNomeImportacaoPix({nome,tipo},ps).candidatos;
+   if(candidatos.length>1)throw Error('Há mais de um cadastro correspondente nesta filial. Confira a Base de participantes antes de inativar.');
+   if(candidatos.length){const p=candidatos[0];if(!ativoImportacaoPix(p))return p;return alterar(p,atual=>({...atual,ativo:false,atualizadoEm:agora(),inativacaoImportacaoPix:{em:agora(),filial:atual.filial},aliasesImportacaoPix:[...(atual.aliasesImportacaoPix||[]),{nome,tipo,filial:atual.filial,vinculadoEm:agora()}]}));}
+   // Nome ainda sem cadastro: mantém uma entrada inativa na própria base, sem criar apuração.
+   const chave=[normalizar(unidade.unidade),tipo,normalizar(nome)].join('|'),hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(chave)),id='pix_inativo_'+Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('');
+   const dados={nome,cargo:tipo==='balcao'?'Consultor Peças Balcão':'Consultor Técnico',filial:unidade.unidade,dn:unidade.dn,ativo:false,campanha:'PIX_DO_PRESIDENTE',criadoEm:agora(),atualizadoEm:agora(),inativacaoImportacaoPix:{em:agora(),filial:unidade.unidade,origem:'nome-sem-vinculo'},aliasesImportacaoPix:[{nome,tipo,filial:unidade.unidade,vinculadoEm:agora()}]};
+   const {data,error}=await cliente.from('pix_funcionarios').insert({id,dados,ativo:false,updated_at:agora()}).select('id,dados,ativo').single();
+   if(error){if(error.code==='23505')throw Error('Este nome acabou de ser cadastrado. Atualize a base e confirme a situação antes de continuar.');throw error;}
+   return {...data.dados,id:data.id,ativo:false};
+  }
  };
 }

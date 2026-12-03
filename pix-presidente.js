@@ -1,4 +1,4 @@
-import {criarPreferenciasImportacaoPix} from './pix-importacao-preferencias.js?v=20261203-preferencias13';
+import {criarPreferenciasImportacaoPix} from './pix-importacao-preferencias.js?v=20261203-excluir16';
 import {criarEvidenciasImportacaoPix} from './pix-importacao-evidencias.js?v=20261116-diaria2';
 import {criarConfirmadorPix,localizarConflitosPix} from './pix-importacao-lote.js?v=20261203-os14';
 import {aplicarStatusAuditoriaPix,registrarAuditoriaStatusPix} from './pix-auditoria-status.js?v=20261103-audit10';
@@ -5535,7 +5535,7 @@ window.aplicarResultadoAuditoriaPix = (linhas, auditoria) => {
 // Contrato da nova importação: dados oficiais e preenchimento do formulário existente.
 window.obterBaseImportacaoPix = async () => {
   await carregarParticipantesPixUmaVez();
-  return {participantes: participantesPix().map(p=>({...p,usaNps:cargoUsaNpsPix(p.cargo)})),
+  return {filiais:FILIAIS_PIX.map(f=>f.unidade),participantes: participantesPix().map(p=>({...p,usaNps:cargoUsaNpsPix(p.cargo)})),
     nucleos: PIX_NUCLEOS_GESTORES.map(n=>({...n,filiais:[...n.filiais]}))};
 };
 window.preencherImportacaoPix = async (linha, semana) => {
@@ -5658,12 +5658,14 @@ window.obterHistoricoDiretoriaPix = async registros => {
 };
 
 // Vínculos e inativação usam o mesmo cadastro compartilhado do painel.
-const preferenciasImportacaoPix=criarPreferenciasImportacaoPix(supabase);
+const preferenciasImportacaoPix=criarPreferenciasImportacaoPix(supabase,{filiais:FILIAIS_PIX});
 function refletirPreferenciaImportacaoPix(p){
- estadoPix.funcionarios=estadoPix.funcionarios.map(atual=>String(atual.id)===String(p.id)?p:atual);
+ estadoPix.funcionarios=estadoPix.funcionarios.some(atual=>String(atual.id)===String(p.id))?estadoPix.funcionarios.map(atual=>String(atual.id)===String(p.id)?p:atual):[...estadoPix.funcionarios,p];
  try{renderTudoPix();}catch(e){console.warn('Cadastro salvo; atualize a tela para recarregar os indicadores.',e);}
  try{renderFuncionariosPix();}catch(e){console.warn('Cadastro salvo; atualize a Base de participantes.',e);}
- return {participantes:participantesPix().map(p=>({...p,usaNps:cargoUsaNpsPix(p.cargo)})),nucleos:PIX_NUCLEOS_GESTORES.map(n=>({...n,filiais:[...n.filiais]}))};
+ return {filiais:FILIAIS_PIX.map(f=>f.unidade),participantes:participantesPix().map(p=>({...p,usaNps:cargoUsaNpsPix(p.cargo)})),nucleos:PIX_NUCLEOS_GESTORES.map(n=>({...n,filiais:[...n.filiais]}))};
 }
 window.salvarVinculoImportacaoPix=async(p,alias)=>refletirPreferenciaImportacaoPix(await preferenciasImportacaoPix.vincular(p,alias));
 window.inativarParticipanteImportacaoPix=async p=>refletirPreferenciaImportacaoPix(await preferenciasImportacaoPix.inativar(p));
+
+window.excluirNomeApuracoesImportacaoPix=async dados=>{const p=await preferenciasImportacaoPix.excluirNome(dados);return {...refletirPreferenciaImportacaoPix(p),exclusaoNomeId:p.id};};
