@@ -5,8 +5,8 @@ import {lerPrintRelatorioPix,tipoRelatorioPix,concluirRevisaoPrintPix} from './p
 import {resumirNpsSemanaPix} from './pix-importacao-nps-semana.js?v=20261117-aviso1';
 import {criarMiniaturasPix,renderizarCartoesPix} from './pix-importacao-miniaturas.js?v=20261203-preferencias13';
 import {escolherVersoesImportacaoPix} from './pix-importacao-comparacao.js?v=20261203-os14';
-import {lerImagemNps,lerImagemNpsGeral} from './pix-importacao-nps-imagem.js?v=20261202-filial-nps5';
-import {vincularNps,aplicarNpsImportacao,percentualNpsImportacao,filiaisDestinoNpsGeral,filtrarNpsGeralImportacao} from './pix-importacao-nps-core.js?v=20261203-preferencias13';
+import {lerImagemNps,lerImagemNpsGeral} from './pix-importacao-nps-imagem.js?v=20261203-nps-cabecalho15';
+import {vincularNps,aplicarNpsImportacao,percentualNpsImportacao,filiaisDestinoNpsGeral,filtrarNpsGeralImportacao} from './pix-importacao-nps-core.js?v=20261203-nps-cabecalho15';
 import {analisarPaginas,consolidar,cargoTipo,normalizar,ativoImportacaoPix} from './pix-importacao-core.js?v=20261203-preferencias13';
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));

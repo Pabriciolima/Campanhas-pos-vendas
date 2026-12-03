@@ -85,13 +85,19 @@ export function aplicarNpsImportacao(linhas,nps,participantes,{semana}={}){
  });
 }
 
+// Os KPIs acima da tabela repetem GERADO. Só o cabeçalho alinhado à unidade define colunas.
+export function selecionarGeradoCabecalhoNpsGeral(unidade,palavras){
+ if(!unidade)return null;
+ const altura=Math.max(1,unidade.bbox.y1-unidade.bbox.y0);
+ return palavras.filter(w=>normalizar(w.text)==='GERADO'&&w.bbox.x0>unidade.bbox.x1&&Math.abs(cy(w)-cy(unidade))<=Math.max(18,altura*1.2)).sort((a,b)=>a.bbox.x0-b.bbox.x0)[0]||null;
+}
 // Fonte exclusiva do NPS geral: painel por unidade, nunca o TOTAL dos consultores.
 export function interpretarOcrNpsGeral(cabecalho,palavras,competencia,arquivo='Painel NPS por unidade') {
  if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(competencia))throw Error('Selecione a competência antes de ler o NPS geral.');
  const h=cabecalho.filter(w=>w.text?.trim()),unidade=h.find(w=>normalizar(w.text)==='CONCESSIONARIA');
  const realizado=h.find(w=>['REALIZ','REALIZADO','REALIZADA'].includes(normalizar(w.text).replace(/\.+$/, '')));
  const meta=realizado&&h.filter(w=>normalizar(w.text)==='META'&&w.bbox.x1<realizado.bbox.x0&&Math.abs(cy(w)-cy(realizado))<30).sort((a,b)=>b.bbox.x0-a.bbox.x0)[0];
- const gerado=h.find(w=>normalizar(w.text)==='GERADO');
+ const gerado=selecionarGeradoCabecalhoNpsGeral(unidade,h);
  if(!unidade||!meta||!realizado||!gerado)throw Error('Não identifiquei CONCESSIONÁRIA, META e REALIZ. no painel. Envie o print completo do NPS por unidade.');
  const min=(unidade.bbox.x1+meta.bbox.x0)/2,meio=(meta.bbox.x1+realizado.bbox.x0)/2,max=(realizado.bbox.x1+gerado.bbox.x0)/2;
  const rows=[],hy=Math.max(meta.bbox.y1,realizado.bbox.y1);
