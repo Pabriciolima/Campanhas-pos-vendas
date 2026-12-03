@@ -12,14 +12,19 @@
   function sincronizarIdentidadeCabecalho() {
     const header = document.querySelector(".topbar");
     if (!header) return;
+    const funilaria = document.querySelector('.funilaria-view.active');
     const compras = document.querySelector("[data-compras-view].active");
     const garantia = document.querySelector('.view.active[id^="garantia-"]');
     const crm = document.querySelector("#crmCampanhas.active");
     const pix = document.querySelector("#pixPresidente.active");
-    const nome = compras ? "COMPRAS" : garantia ? "GARANTIA" : crm ? "CRM" : pix ? "PIX" : "OFICINA";
+    const nome = funilaria ? "FUNILARIA" : compras ? "COMPRAS" : garantia ? "GARANTIA" : crm ? "CRM" : pix ? "PIX" : "OFICINA";
     header.dataset.campanha = nome;
     const title = document.querySelector("#pageTitle");
-    if (title && garantia) {
+    if (title && funilaria) {
+      const nomes={dashboard:"Visão geral da Funilaria",funcionarios:"Base de participantes da Funilaria",lancamentos:"Lançamentos da Funilaria",apuracao:"Apuração da Funilaria",politicas:"Políticas da Funilaria"};
+      const texto=nomes[funilaria.id.replace("funilaria-","")]||"Consultor de Funilaria";
+      if(title.textContent!==texto)title.textContent=texto;
+    } else if (title && garantia) {
       const pagina = garantia.id.replace("garantia-", "");
       const texto = TITULOS_GARANTIA[pagina] || "Campanhas de Garantia";
       if (title.textContent !== texto) title.textContent = texto;
@@ -678,6 +683,8 @@
       localStorage.getItem(
         STORAGE_MODULO
       );
+
+    if (moduloSalvo === "funilaria") return;
 
     if (moduloSalvo === "pix") {
       abrirPaginaPix(

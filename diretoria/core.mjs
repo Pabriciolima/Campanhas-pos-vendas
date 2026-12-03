@@ -4,6 +4,7 @@ export const CAMPANHAS=Object.freeze([
  {id:'garantia',nome:'Campanhas de Garantia',cor:'#e8b768'},
  {id:'crm',nome:'Bonificações CRM',cor:'#a89cff'},
  {id:'compras',nome:'Campanha de Compras',cor:'#f58aa9'},
+ {id:'funilaria',nome:'Consultor de Funilaria',cor:'#35c4d1'},
  {id:'apms',nome:'Campanhas APMs',cor:'#fb9864',origem:'Sistema APMs'}
 ]);
 const norm=v=>String(v??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toUpperCase();

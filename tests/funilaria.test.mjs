@@ -1,0 +1,10 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {apurarFunilaria,filtrarApuracoes,numero} from '../funilaria-core.mjs';
+const calc=(f,m=30,o=0)=>apurarFunilaria({faturamento:f,margemPecas:m,osAcima70:o});
+for(const [f,bonus] of [[0,0],[500000,0],[599999.99,0],[600000,1000],[699999.99,1000],[700000,2000],[799999.99,2000],[800000,3000],[899999.99,3000],[900000,4000],[999999.99,4000],[1000000,5000],[3000000,5000]])test('Faixa de '+f,()=>assert.equal(calc(f).bonusFaturamento,bonus));
+test('Habilitação impede TODOS os bônus abaixo do mínimo',()=>assert.equal(calc(500000,29,0).total,0));
+test('Zero O.S. bonifica; qualquer quantidade impede apenas O.S.',()=>{assert.equal(calc(600000).total,2500);assert.equal(calc(600000,30,1).total,1000);});
+test('Margem 29.999 reduz soma; exatamente 30 preserva',()=>{assert.equal(calc(600000,29.999).total,1250);assert.equal(calc(600000,30).penalizacao,0);assert.equal(calc(1000000,29).total,3250);});
+for(const d of [{faturamento:'',margemPecas:30,osAcima70:0},{faturamento:600000,margemPecas:'',osAcima70:0},{faturamento:600000,margemPecas:30,osAcima70:null},{faturamento:-1,margemPecas:30,osAcima70:0},{faturamento:600000,margemPecas:101,osAcima70:0},{faturamento:600000,margemPecas:30,osAcima70:1.5}])test('Dados inválidos ficam pendentes '+JSON.stringify(d),()=>assert.equal(apurarFunilaria(d).total,null));
+test('Número brasileiro',()=>{assert.equal(numero('600.000,00'),600000);assert.equal(numero(''),null);});
+test('Filtros não misturam filial nem competência',()=>{const rs=[{nome:'José',filial:'ANANINDEUA',competencia:'2026-12',faturamento:600000,margemPecas:30,osAcima70:0},{nome:'José',filial:'PORTO VELHO',competencia:'2026-12',faturamento:1000000,margemPecas:30,osAcima70:0}];assert.equal(filtrarApuracoes(rs,{competencia:'2026-12',filial:'ANANINDEUA',busca:'jose'}).reduce((s,r)=>s+r.total,0),2500);assert.equal(filtrarApuracoes(rs,{competencia:'2026-11'}).length,0);});
