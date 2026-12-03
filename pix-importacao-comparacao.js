@@ -1,4 +1,4 @@
-import {preverImportacaoDiariaPix} from './pix-importacao-diaria-core.js?v=20261116-diaria2';
+import {preverImportacaoDiariaPix} from './pix-importacao-diaria-core.js?v=20261203-os14';
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const moeda=n=>n==null||n===''||!Number.isFinite(Number(n))?'Não informado':Number(n).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 const pct=n=>n==null||n===''||!Number.isFinite(Number(n))?'Não informado':Number(n).toLocaleString('pt-BR')+'%';
@@ -18,7 +18,7 @@ export function renderizarComparacaoPix(c,escolha={}){
  const diario=p.conflitoDia?cards('dia',`Valores do dia ${data(p.data)}`,`Meta: ${moeda(p.dia.meta)} · Realizado: ${moeda(p.dia.realizado)}`,`Meta: ${moeda(b.meta)} · Realizado: ${moeda(b.realizado)}`,origemDia):`<p>O dia ${data(p.data)} ${p.temDia?'já tem os mesmos valores; será preservado':'será acrescentado, sem alterar os outros dias'}.</p>`;
  const format=c=>c.campo==='ticketMedio'?moeda:pct;
  const semanal=p.conflitosSemanais.length?cards('semanais','Indicadores da semana inteira',p.alterados.map(c=>esc(c.rotulo)+': '+format(c)(a[c.campo])).join('<br>'),p.alterados.map(c=>esc(c.rotulo)+': '+format(c)(c.valor)).join('<br>'),[a.importacaoSemanal?.financeiro?.arquivos?.join(' · '),a.importacaoSemanal?.nps?.arquivo||a.importacaoPdf?.nps?.arquivo,origemDia].filter(Boolean).join(' · ')):'<p>Indicadores semanais iguais serão reutilizados. Informações ainda não preenchidas serão adicionadas.</p>';
- return `<div class="pic-person"><h3>${esc(b.nome)}</h3><p>${esc(b.cargo)} · ${esc(b.filial)} · S${c.semana}</p></div><p class="pic-warning">Os demais dias desta semana serão preservados. Escolha separadamente os valores do dia e os indicadores semanais.</p>${diario}${semanal}<p class="pic-help">O.S. e campos sem informação nova permanecem como estão. Não será criada uma cópia do lançamento.</p>`;
+ return `<div class="pic-person"><h3>${esc(b.nome)}</h3><p>${esc(b.cargo)} · ${esc(b.filial)} · S${c.semana}</p></div><p class="pic-warning">Os demais dias desta semana serão preservados. Escolha separadamente os valores do dia e os indicadores semanais.</p>${diario}${semanal}<p class="pic-help">Campos sem informação nova permanecem como estão. O.S. informada na S4 participa da comparação. Não será criada uma cópia do lançamento.</p>`;
 }
 
 export function escolherVersoesImportacaoPix(conflitos){

@@ -1,6 +1,6 @@
 import {criarPreferenciasImportacaoPix} from './pix-importacao-preferencias.js?v=20261203-preferencias13';
 import {criarEvidenciasImportacaoPix} from './pix-importacao-evidencias.js?v=20261116-diaria2';
-import {criarConfirmadorPix,localizarConflitosPix} from './pix-importacao-lote.js?v=20261116-diaria2';
+import {criarConfirmadorPix,localizarConflitosPix} from './pix-importacao-lote.js?v=20261203-os14';
 import {aplicarStatusAuditoriaPix,registrarAuditoriaStatusPix} from './pix-auditoria-status.js?v=20261103-audit10';
 import {auditarPix} from "./pix-auditoria-core.js?v=20261103";
 import {instalarConferenciaPixFonte,coletarConferenciaPixFonte,preencherConferenciaPixFonte,renderizarPainelAuditoriaPix} from "./pix-auditoria-fonte.js?v=20261104-hide-panel1";
@@ -5604,7 +5604,8 @@ window.consultarNpsImportacaoPix = async (competencia,semana) => {
  return registros.filter(r=>Number(r.semana)===Number(semana)).map(r=>({
   funcionarioId:r.funcionarioId,competencia:r.competencia,semana:r.semana,
   metaNps:r.metaNps,realizadoNps:r.realizadoNps,
-  metaNpsInformada:r.metaNpsInformada,realizadoNpsInformado:r.realizadoNpsInformado
+  metaNpsInformada:r.metaNpsInformada,realizadoNpsInformado:r.realizadoNpsInformado,
+  osAbertaPercentual:r.osAbertaPercentual,osAbertaInformada:r.osAbertaInformada
  }));
 };
 window.conferirConflitosImportacaoPix = async (linhas,semana) => {

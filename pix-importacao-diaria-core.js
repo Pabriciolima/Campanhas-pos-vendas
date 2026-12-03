@@ -15,6 +15,7 @@ export function preverImportacaoDiariaPix(linha,anterior={}){
  const conflitoDia=!!temDia&&(arred(dia.realizado)!==arred(linha.realizado)||arred(dia.meta)!==arred(linha.meta));
  const semanais=[];
  if(linha.ticket!=null)semanais.push({campo:'ticketMedio',flag:'ticketMedioInformado',valor:linha.ticket,rotulo:'Ticket médio'});
+ if(linha.osAbertaPercentual!=null)semanais.push({campo:'osAbertaPercentual',flag:'osAbertaInformada',valor:linha.osAbertaPercentual,rotulo:'O.S. em aberto (%)'});
  if(linha.margem!=null)semanais.push({campo:'margem',flag:'margemInformada',valor:linha.margem,rotulo:'Margem'});
  if(linha.npsImportado){semanais.push({campo:'metaNps',flag:'metaNpsInformada',valor:linha.npsImportado.meta,rotulo:'Meta NPS'},{campo:'realizadoNps',flag:'realizadoNpsInformado',valor:linha.npsImportado.realizado,rotulo:'NPS realizado'});}
  const alterados=semanais.filter(c=>!informado(anterior,c.campo,c.flag)||arred(anterior[c.campo])!==arred(c.valor));

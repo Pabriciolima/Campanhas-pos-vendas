@@ -1,5 +1,5 @@
-import {normalizar,centavos} from './pix-importacao-core.js?v=20261125-coordenador1';
-import {dataImportacaoPix,diasSalvosPix,preverImportacaoDiariaPix} from './pix-importacao-diaria-core.js?v=20261116-diaria2';
+import {normalizar,centavos,cargoTipo} from './pix-importacao-core.js?v=20261125-coordenador1';
+import {dataImportacaoPix,diasSalvosPix,preverImportacaoDiariaPix} from './pix-importacao-diaria-core.js?v=20261203-os14';
 const informado=(r,c,f)=>r?.[f]??Boolean(r&&r[c]!=null&&String(r[c]).trim()!=='');
 export function assinaturaRegistroPix(r){const ord=v=>Array.isArray(v)?v.map(ord):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,ord(v[k])])):v;return JSON.stringify(ord(r));}
 function encontrar(l,semana,registros){return registros.filter(r=>r.competencia===dataImportacaoPix(l).slice(0,7)&&Number(r.semana)===Number(semana)&&(String(r.funcionarioId)===String(l.funcionarioId)||(l.nucleoFiliais?.length&&normalizar(r.nome)===normalizar(l.nome))));}
@@ -25,6 +25,8 @@ export function prepararLotePix(linhas,semana,participantes,registros,{atualizar
   if(nucleo){if(nucleos.has(normalizar(p.nome)))throw Error('O gerente deve ter um único lançamento por núcleo.');nucleos.add(normalizar(p.nome));}
   const existentes=encontrar(l,semana,registros);if(existentes.length>1)throw Error(`Há lançamentos duplicados para ${p.nome}.`);
   const anterior=existentes[0],escolha=resolucoes[ident];
+  if(l.osAbertaPercentual!=null&&(Number(semana)!==4||cargoTipo(p.cargo)!=='balcao'||!Number.isFinite(l.osAbertaPercentual)||l.osAbertaPercentual<0||l.osAbertaPercentual>100))throw Error('O.S. em aberto deve ser um percentual de 0 a 100, somente para consultor de balcão na Semana 4.');
+  if(Number(semana)===4&&cargoTipo(p.cargo)==='balcao'&&l.osAbertaPercentual==null&&(!informado(anterior,'osAbertaPercentual','osAbertaInformada')||anterior?.osAbertaPercentual==null||String(anterior.osAbertaPercentual).trim()===''||!Number.isFinite(Number(anterior.osAbertaPercentual))||Number(anterior.osAbertaPercentual)<0||Number(anterior.osAbertaPercentual)>100))throw Error('Informe O.S. em aberto (%) de '+p.nome+' para o fechamento da Semana 4.');
   if(escolha&&(!anterior||escolha.registroId!==anterior.id||escolha.assinatura!==assinaturaRegistroPix(anterior)))throw Error(`O lançamento de ${p.nome} mudou após a comparação. Compare novamente.`);
   if(escolha?.acao==='manter'){mantidos++;continue;}
   const previa=preverImportacaoDiariaPix(l,anterior);
@@ -48,13 +50,14 @@ export function prepararLotePix(linhas,semana,participantes,registros,{atualizar
    ticketMedio:anterior?.ticketMedio??0,ticketMedioInformado:informado(anterior,'ticketMedio','ticketMedioInformado'),margem:anterior?.margem??0,margemInformada:informado(anterior,'margem','margemInformada'),
    metaNps:anterior?.metaNps??0,metaNpsInformada:informado(anterior,'metaNps','metaNpsInformada'),realizadoNps:anterior?.realizadoNps??0,realizadoNpsInformado:informado(anterior,'realizadoNps','realizadoNpsInformado'),osAbertaPercentual:anterior?.osAbertaPercentual??0,osAbertaInformada:informado(anterior,'osAbertaPercentual','osAbertaInformada'),criadoEm:anterior?.criadoEm||agora,atualizadoEm:agora};
   for(const c of mudancas){dados[c.campo]=c.valor;dados[c.flag]=true;}
-  const mudouFinanceiro=mudancas.some(c=>['ticketMedio','margem'].includes(c.campo)),mudouNps=mudancas.some(c=>['metaNps','realizadoNps'].includes(c.campo));
+  const mudouFinanceiro=mudancas.some(c=>['ticketMedio','margem','osAbertaPercentual'].includes(c.campo)),mudouNps=mudancas.some(c=>['metaNps','realizadoNps'].includes(c.campo));
   if(mudouNps){const n=l.npsImportado;if(!p.usaNps||n.competencia!==competencia||[n.meta,n.realizado].some(v=>!Number.isFinite(v)||v< -100||v>100))throw Error(`NPS inválido ou não permitido para ${p.nome}.`);if(n.escopo!=='individual'&&(Number(semana)!==4||n.origem!=='painel-unidade'))throw Error('NPS geral só pode ser aplicado na S4, a partir do painel por unidade.');if(n.filiais)dados.npsFiliais={...n.filiais};}
+  if(mudancas.some(c=>c.campo==='osAbertaPercentual'))dados.importacaoOsAberta={valor:dados.osAbertaPercentual,origem:'informado-na-importacao',conferidaEm:agora};
   const fonte={data,dataRelatorio:l.inicio,semana:Number(semana),origem:l.origem,arquivos:l.arquivos?.length?[...l.arquivos]:l.arquivo?[l.arquivo]:[],fontes:[...(l.fontes||[])],conferidaEm:agora};
   dados.importacoesPorDia={...(anterior?.importacoesPorDia||{})};if(importarDia)dados.importacoesPorDia[data]=fonte;
   dados.importacaoSemanal={...(anterior?.importacaoSemanal||{})};if(mudouFinanceiro)dados.importacaoSemanal.financeiro=fonte;if(mudouNps)dados.importacaoSemanal.nps={...l.npsImportado,conferidaEm:agora};
   dados.importacaoPdf={...(anterior?.importacaoPdf||{}),...((importarDia||mudouFinanceiro)?fonte:{}),...(mudouNps?{nps:l.npsImportado}:{})};
-  if(anterior&&(previa.conflitoDia&&importarDia||previa.conflitosSemanais.length&&mudancas.length))dados.historicoImportacao=[...(anterior.historicoImportacao||[]),{alteradoEm:agora,data,diaAnterior:previa.dia||null,semanaisAnteriores:{ticketMedio:anterior.ticketMedio,margem:anterior.margem,metaNps:anterior.metaNps,realizadoNps:anterior.realizadoNps},origemAnterior:anterior.importacoesPorDia?.[data]||anterior.importacaoPdf||null}];
+  if(anterior&&(previa.conflitoDia&&importarDia||previa.conflitosSemanais.length&&mudancas.length))dados.historicoImportacao=[...(anterior.historicoImportacao||[]),{alteradoEm:agora,data,diaAnterior:previa.dia||null,semanaisAnteriores:{ticketMedio:anterior.ticketMedio,margem:anterior.margem,metaNps:anterior.metaNps,realizadoNps:anterior.realizadoNps,osAbertaPercentual:anterior.osAbertaPercentual,osAbertaInformada:anterior.osAbertaInformada},origemAnterior:anterior.importacoesPorDia?.[data]||anterior.importacaoPdf||null}];
   delete dados.id;delete dados.__versaoBanco;
   if(nucleo){dados.nucleoFiliais=[...nucleo];dados.metaConsolidada=true;dados.realizadoConsolidado=true;}
   evidencias[id]={data,diario:importarDia?(l.arquivosDetalhes||[]):null,financeiro: mudouFinanceiro?(l.arquivosDetalhes||[]):null,nps:mudouNps?(l.npsImportado.arquivosDetalhes||[]):null};
