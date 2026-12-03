@@ -7,7 +7,7 @@ import {pathToFileURL} from 'node:url';
 import {build} from '../diretoria/node_modules/esbuild/lib/main.js';
 const dir=await mkdtemp(join(tmpdir(),'bi-drill-'));
 for(const [src,out] of [['diretoriaAnalyticsService','analytics'],['diretoriaExportService','exports']])await build({entryPoints:['services/'+src+'.ts'],bundle:true,format:'esm',platform:'node',outfile:join(dir,out+'.mjs')});
-const {prepararDataset:preparar,analisar,resolverIntervalo,deslocarMes,mesAtual,filtrosDetalheVazios,criarDemonstracaoAnalytics,extratoPessoa}=await import(pathToFileURL(join(dir,'analytics.mjs')));
+const {campanhas,prepararDataset:preparar,analisar,resolverIntervalo,deslocarMes,mesAtual,filtrosDetalheVazios,criarDemonstracaoAnalytics,extratoPessoa}=await import(pathToFileURL(join(dir,'analytics.mjs')));
 const {linhasExportacao,gerarCsv,gerarHtmlExecutivo}=await import(pathToFileURL(join(dir,'exports.mjs')));
 const globals=(extra={})=>({periodo:'historico',ano:'2026',mes:'2026-11',filial:'',campanha:'',...extra});
 const local=(extra={})=>({...filtrosDetalheVazios(),...extra});
@@ -29,10 +29,11 @@ test('base confirmada não transforma habilitação em pagamento financeiro',()=
 test('fontes protegidas não contribuem como dados conhecidos',()=>{const d=ds([r()],[{id:'pix',status:'protegido'}]);assert.equal(d.registros.length,0);assert.equal(d.fontes[0].status,'protegido');});
 test('ranking é ordenado por valor e tem média/ciclos corretos',()=>{const v=analisarRows([r(),r({chave:'bruno',apurado:20000,pessoa:{nome:'Bruno',cargo:'Técnico',filiais:['Ananindeua']}})]);assert.equal(v.ranking[0].nome,'Bruno');assert.equal(v.ranking[0].posicao,1);assert.equal(v.ranking[0].media,20000);});
 test('extrato alterna filtros ativos e todo histórico da campanha',()=>{const d=ds([r(),r({chave:'out',competencia:'2026-10',ciclo:'2026-10|S1'}),r({chave:'of',campanha:'oficina'})]),v=analisar(d,globals({periodo:'mes',mes:'2026-11'}),local(),'pix','2026-11');assert.equal(extratoPessoa(d,v.ranking[0].id,'pix',v.registros,false).length,1);assert.equal(extratoPessoa(d,v.ranking[0].id,'pix',v.registros,true).length,2);});
-test('demonstracao possui dezenas de pessoas, cargos, filiais e meses sem DB',()=>{const d=criarDemonstracaoAnalytics('apurado','2026-11');assert.equal(d.demo,true);assert.equal(new Set(d.registros.map(r=>r.pessoaId)).size,72);assert.equal(new Set(d.registros.map(r=>r.campanha)).size,6);assert.equal(new Set(d.registros.map(r=>r.competencia)).size,6);assert.ok(new Set(d.registros.map(r=>r.cargo)).size>12);assert.ok(d.registros.length>500);});
+test('demonstracao possui dezenas de pessoas, cargos, filiais e meses sem DB',()=>{const d=criarDemonstracaoAnalytics('apurado','2026-11');assert.equal(d.demo,true);assert.equal(new Set(d.registros.map(r=>r.pessoaId)).size,12*campanhas().length);assert.equal(new Set(d.registros.map(r=>r.campanha)).size,campanhas().length);assert.equal(new Set(d.registros.map(r=>r.competencia)).size,6);assert.ok(new Set(d.registros.map(r=>r.cargo)).size>12);assert.ok(d.registros.length>500);});
 const ctx={titulo:'Pix <script>alert(1)</script>',filtros:'Novembro; matriz',demonstracao:false,atualizado:'Hoje',fontes:'Pix: ok'};
 test('CSV e relatório preservam todos os totais filtrados, inclusive agregados',()=>{const rows=[r(),r({chave:'agregado',pessoa:undefined,apurado:20000})],v=analisarRows(rows);assert.equal(linhasExportacao(v).reduce((s,row)=>s+Number(row[7]),0),300);assert.ok(gerarCsv(v,ctx).includes('Agregado'));assert.ok(gerarHtmlExecutivo(v,ctx).includes('&lt;script&gt;'));assert.ok(!gerarHtmlExecutivo(v,ctx).includes('<script>alert'));});
 test('CSV neutraliza fórmulas e exportação respeita ordenação visível',()=>{const v=analisarRows([r({pessoa:{nome:'=CMD()',cargo:'Técnico',filiais:['Ananindeua']}}),r({chave:'2',apurado:20000,pessoa:{nome:'Bruno',cargo:'Técnico',filiais:['Ananindeua']}})]);assert.ok(gerarCsv(v,ctx).includes("'=CMD()"));assert.equal(linhasExportacao(v,'asc')[0][2],'=CMD()');});
 test('mes atual usa São Paulo na transição UTC',()=>{assert.equal(mesAtual(new Date('2026-12-01T01:00:00Z')),'2026-11');assert.equal(deslocarMes('2026-01',-1),'2025-12');});
 
 test('campanha com dados financeiros inválidos é excluída inteira, sem subtotal falso',()=>{const d=ds([r(),r({chave:'ruim',apurado:NaN})]);assert.equal(d.registros.length,0);assert.equal(d.fontes[0].status,'erro');});
+

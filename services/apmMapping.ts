@@ -1,22 +1,32 @@
 import {registroFinanceiro,centavos} from '../diretoria/core.mjs';
+export interface ApmBeneficiario {nome:string|null;cargo:'APM'|'Vendedor'|'Gerente';valor:number}
 export interface ApmResumoRow {
+ beneficiarios?:unknown;
  competencia:string;apm:string;apm_nome:string;filial_id:string;filial_nome:string;
  uf:string;contratos:number;valor_apm:number|string;valor_vendedor:number|string;valor_gerente:number|string;data_inicio:string;atualizado_em:string;
 }
 export interface ApmBiRecord {
  campanha:'apms';id:string;chave:string;competencia:string;ciclo:string;apurado:number;pago:number;
  confirmado:boolean;inicio:string;atualizado:string;origem:string;
- apmResumo:{apm:string;nome:string;filialId:string;filial:string;uf:string;contratos:number;ganhoApm:number;ganhoVendedor:number;ganhoGerente:number};
+ apmResumo:{beneficiarios?:ApmBeneficiario[];apm:string;nome:string;filialId:string;filial:string;uf:string;contratos:number;ganhoApm:number;ganhoVendedor:number;ganhoGerente:number};
 }
 export function mapApmCampanhaToBi(row:ApmResumoRow):ApmBiRecord {
  const competencia=String(row.competencia||'').slice(0,7);
  if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(competencia)||!row.apm?.trim()||!row.apm_nome?.trim()||!row.filial_id||!Number.isInteger(row.contratos)||row.contratos<0)throw Error('Resumo APMs incompatível.');
  const parcelas=[row.valor_apm,row.valor_vendedor,row.valor_gerente].map(v=>{if(!['number','string'].includes(typeof v)||!/^\d+(\.\d+)?$/.test(String(v)))throw Error('Parcela da campanha APMs inválida.');const c=centavos(v);if(c===null||!Number.isSafeInteger(c))throw Error('Parcela da campanha APMs inválida.');return c;});
+ let beneficiarios:ApmBeneficiario[]|undefined;
+ if(row.beneficiarios!==undefined&&row.beneficiarios!==null){
+  if(!Array.isArray(row.beneficiarios))throw Error('Identificação APMs inválida.');
+  if(row.beneficiarios.length){
+   beneficiarios=row.beneficiarios.map((b:any)=>{if(!b||!['APM','Vendedor','Gerente'].includes(b.cargo)||(b.nome!==null&&typeof b.nome!=='string')||!['number','string'].includes(typeof b.valor)||!/^\d+(\.\d+)?$/.test(String(b.valor)))throw Error('Beneficiário APMs inválido.');const valor=centavos(b.valor);if(valor===null||!Number.isSafeInteger(valor))throw Error('Valor por beneficiário inválido.');return {nome:b.nome?.trim()||null,cargo:b.cargo,valor};});
+   if(['APM','Vendedor','Gerente'].some((cargo,i)=>beneficiarios!.filter(b=>b.cargo===cargo).reduce((s,b)=>s+b.valor,0)!==parcelas[i]))throw Error('Ganhos dos beneficiários não conferem com o resumo APMs.');
+  }
+ }
  const valor=parcelas.reduce((s,v)=>s+v,0);
  const id=competencia+'|'+row.apm+'|'+row.filial_id;
  const base=registroFinanceiro('apms',{id,competencia,criadoEm:row.data_inicio,atualizadoEm:row.atualizado_em,origem:'Sistema APMs · APM + vendedor + gerente'},valor/100);
  if(!base)throw Error('Resumo APMs inválido.');
- return {...base,campanha:'apms',apmResumo:{apm:row.apm,nome:row.apm_nome,filialId:row.filial_id,filial:row.filial_nome||'Filial não identificada',uf:row.uf||'',contratos:row.contratos,ganhoApm:parcelas[0],ganhoVendedor:parcelas[1],ganhoGerente:parcelas[2]}};
+ return {...base,campanha:'apms',apmResumo:{beneficiarios,apm:row.apm,nome:row.apm_nome,filialId:row.filial_id,filial:row.filial_nome||'Filial não identificada',uf:row.uf||'',contratos:row.contratos,ganhoApm:parcelas[0],ganhoVendedor:parcelas[1],ganhoGerente:parcelas[2]}};
 }
 export function resumirApms(registros:ApmBiRecord[],{ano='',mes='',filial='',apm='',base='apurado'}={}){
  const unicos=new Map<string,ApmBiRecord>();for(const r of registros){if(!r.apmResumo)continue;const v=unicos.get(r.chave);if(!v||r.atualizado>v.atualizado)unicos.set(r.chave,r);}
