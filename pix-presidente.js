@@ -1,6 +1,6 @@
 import {criarPreferenciasImportacaoPix} from './pix-importacao-preferencias.js?v=20261203-excluir16';
 import {criarEvidenciasImportacaoPix} from './pix-importacao-evidencias.js?v=20261116-diaria2';
-import {criarConfirmadorPix,localizarConflitosPix} from './pix-importacao-lote.js?v=20261203-os14';
+import {criarConfirmadorPix,localizarConflitosPix} from './pix-importacao-lote.js?v=20261203-os-tecnico17';
 import {aplicarStatusAuditoriaPix,registrarAuditoriaStatusPix} from './pix-auditoria-status.js?v=20261103-audit10';
 import {auditarPix} from "./pix-auditoria-core.js?v=20261103";
 import {instalarConferenciaPixFonte,coletarConferenciaPixFonte,preencherConferenciaPixFonte,renderizarPainelAuditoriaPix} from "./pix-auditoria-fonte.js?v=20261104-hide-panel1";
@@ -30,7 +30,7 @@ import { escaparHtml as protegerHtml } from "./security/seguranca.js";
  * PATCH 2026.08.19 — COERÊNCIA DE CAMPOS + TRAVA DE BONIFICAÇÃO
  * Mantém todas as funções anteriores.
  *
- * - Todos os cargos válidos informam O.S. em aberto na Semana 4.
+ * - Somente Consultor Técnico informa O.S. em aberto na Semana 4.
  * - O campo é obrigatório na S4 e participa da penalidade quando superar 28%.
  * - Ticket/Margem obrigatórios vazios impedem qualquer bonificação.
  * - O.S. obrigatória vazia impede qualquer bonificação até ser informada.
@@ -1363,15 +1363,8 @@ function cargoUsaNpsPix(cargo) {
 }
 
 function cargoUsaOsPix(cargo) {
-  /*
-   * REGRA OFICIAL DE O.S.:
-   * Na Semana 4, todo cargo válido da campanha deve informar
-   * o percentual de O.S. em aberto. Acima de 28%, aplica-se
-   * a penalidade de 50% prevista nas políticas do sistema.
-   */
-  return Boolean(
-    pixPolitica(cargo)
-  );
+  // O.S. em aberto é exclusiva do Consultor Técnico, somente na S4.
+  return normalizarTextoPix(cargo) === "CONSULTOR TECNICO";
 }
 
 /*
@@ -2648,10 +2641,10 @@ function indicadorPixTexto(resultado) {
               </b>
             </span>
 
-            <span>
+            ${cargoUsaOsPix(resultado.cargo) ? `<span>
               O.S. em aberto:
               <b>${pixPct(resultado.osAbertaPercentual)}</b>
-            </span>
+            </span>` : ""}
           `
           : ""
       }
@@ -3497,8 +3490,8 @@ function renderPoliticasPix() {
                 <p><b>Meta semanal:</b> exige pelo menos 100% da meta e dados obrigatórios completos para pagar a base de ${pixMoeda(politica.bonusBase)} e o adicional de ${grupo.metrica === "margem" ? "margem" : "ticket médio"}. Abaixo da meta, ambos ficam em R$ 0. Meta zerada ou sem meta individual também não libera esses componentes.</p>
                 <p><b>Faixas:</b> paga somente a maior faixa atingida na tabela acima. Não soma faixas. Abaixo da primeira faixa, o adicional é R$ 0.</p>
                 <p><b>NPS:</b> ${grupo.nps ? `bônus mensal de ${pixMoeda(politica.bonusNps)}, somente na semana 4, ao atingir a meta informada (${politica.objetivoNps}), com dados obrigatórios completos. Abaixo da meta, o NPS é R$ 0; base e adicional seguem seus próprios critérios. Não depende da meta de faturamento.` : "este cargo não participa do bônus de NPS."}</p>
-                <p><b>Penalidade de O.S. — semana 4:</b> acima de ${LIMITE_OS_ABERTA}% de O.S. em aberto, desconta ${PENALIDADE_OS * 100}% do subtotal da própria semana 4 (base + adicional${grupo.nps ? " + NPS mensal, quando devido" : ""}). Com exatamente ${LIMITE_OS_ABERTA}%, não há desconto. Não se aplica às semanas 1, 2 e 3.</p>
-                <p><b>Campos obrigatórios:</b> ${grupo.metrica === "margem" ? "margem realizada" : "ticket médio"} e, na semana 4, O.S. em aberto. Se faltar informação obrigatória, o lançamento não paga até a regularização. Vazio não equivale a zero.</p>
+                ${grupo.cargos.some(cargoUsaOsPix) ? `<p><b>Penalidade de O.S. — semana 4:</b> acima de ${LIMITE_OS_ABERTA}% de O.S. em aberto, desconta ${PENALIDADE_OS * 100}% do subtotal da própria semana 4 (base + adicional${grupo.nps ? " + NPS mensal, quando devido" : ""}). Com exatamente ${LIMITE_OS_ABERTA}%, não há desconto. Não se aplica às semanas 1, 2 e 3.</p>` : ""}
+                <p><b>Campos obrigatórios:</b> ${grupo.metrica === "margem" ? "margem realizada" : "ticket médio"} ${grupo.cargos.some(cargoUsaOsPix) ? "e, na semana 4, O.S. em aberto" : ""}. Se faltar informação obrigatória, o lançamento não paga até a regularização. Vazio não equivale a zero.</p>
               </section>` : ""}
           </article>`;
       }).join("")}
@@ -5669,3 +5662,4 @@ window.salvarVinculoImportacaoPix=async(p,alias)=>refletirPreferenciaImportacaoP
 window.inativarParticipanteImportacaoPix=async p=>refletirPreferenciaImportacaoPix(await preferenciasImportacaoPix.inativar(p));
 
 window.excluirNomeApuracoesImportacaoPix=async dados=>{const p=await preferenciasImportacaoPix.excluirNome(dados);return {...refletirPreferenciaImportacaoPix(p),exclusaoNomeId:p.id};};
+

@@ -1,28 +1,9 @@
-/*
- * GUIA DE PENDÊNCIAS PIX v06 — REGRAS DE O.S. CORRIGIDAS
- *
- * CORREÇÃO:
- * - O.S. nunca é exigida em S1, S2 ou S3.
- * - Consultor Técnico nunca recebe pendência de O.S.
- * - Consultor Peças nunca recebe pendência de O.S.
- * - Supervisor Peças nunca recebe pendência de O.S.
- * - Orçamentista/Facilitador nunca recebe pendência de O.S.
- * - O.S. somente na S4 para Supervisor de Assistência,
- *   Supervisor Pós-vendas, Coordenador e Gerente.
- * - Leitura da semana ficou robusta mesmo com cabeçalho compactado.
- * - Visual premium estático preservado, sem piscar.
- */
-
-/*
- * PATCH 2026.08.19 — REGRAS DE PENDÊNCIA POR CARGO
- * Mantém todo o visual premium e os filtros existentes.
- * Corrige falso aviso de O.S. para Consultor Técnico.
- */
+/* O.S. em aberto: somente Consultor Técnico na Semana 4. */
 
 (() => {
   "use strict";
 
-  const VERSAO = "2026.08.19-06";
+  const VERSAO = "2026.12.03-tecnico17";
 
   const SELETORES = {
     raiz: "#pix-lancamentos",
@@ -101,24 +82,6 @@
         )
     };
 
-    /*
-     * REGRA DEFINITIVA DE O.S.
-     *
-     * O.S. NUNCA é cobrada em S1, S2 ou S3.
-     *
-     * Na S4, O.S. é cobrada SOMENTE para:
-     * - Supervisor de Assistência
-     * - Supervisor Pós-vendas
-     * - Coordenador
-     * - Gerente
-     *
-     * NÃO cobram O.S.:
-     * - Consultor Técnico
-     * - Consultor Peças Balcão
-     * - Supervisor Peças
-     * - Orçamentista / Facilitador
-     */
-
     if (
       c.includes(
         "CONSULTOR TECNICO"
@@ -127,7 +90,8 @@
       return ehS4
         ? [
             ticket,
-            nps
+            nps,
+            os
           ]
         : [
             ticket
@@ -163,34 +127,15 @@
       ];
     }
 
-    const cargoUsaOs =
-      c.includes(
-        "SUPERVISOR DE ASSISTENCIA"
-      ) ||
-      c.includes(
-        "SUPERVISOR ASSISTENCIA"
-      ) ||
-      c.includes(
-        "SUPERVISOR POS-VENDAS"
-      ) ||
-      c.includes(
-        "SUPERVISOR POS VENDAS"
-      ) ||
-      c.includes(
-        "COORDENADOR"
-      ) ||
-      c.includes(
-        "GERENTE"
-      );
+    const cargoGestao = /SUPERVISOR (?:DE )?ASSISTENCIA|SUPERVISOR POS.?VENDAS|COORDENADOR|GERENTE/.test(c);
 
     if (
-      cargoUsaOs
+      cargoGestao
     ) {
       return ehS4
         ? [
             ticket,
-            nps,
-            os
+            nps
           ]
         : [
             ticket

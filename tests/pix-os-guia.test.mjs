@@ -1,0 +1,4 @@
+import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';
+const texto=fs.readFileSync(new URL('../guia-campos-pendentes-pix-v01.js',import.meta.url),'utf8');const fn=texto.slice(texto.indexOf('  function camposEsperadosPorCargo'),texto.indexOf('  function descobrirIndices'));
+const campos=new Function('normalizar',fn+';return camposEsperadosPorCargo;')(s=>String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase());
+test('guia visual exige O.S. somente de técnico na S4',()=>{for(const cargo of ['Consultor Técnico','Consultor Peças Balcão','Supervisor Peças','Supervisor de Assistência','Supervisor Pós-vendas','Coordenador','Gerente','Orçamentista / Facilitador de Negócios'])for(const s of [1,2,3,4])assert.equal(campos(cargo,String(s)).some(c=>c.chave==='os'),cargo==='Consultor Técnico'&&s===4,cargo+' S'+s);});
