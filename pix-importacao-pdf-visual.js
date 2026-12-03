@@ -1,5 +1,5 @@
-import {normalizar} from './pix-importacao-core.js?v=20261202-cuiaba9';
-import {lerPrintRelatorioPix} from './pix-importacao-relatorio-imagem.js?v=20261202-pdf-visual10';
+import {normalizar} from './pix-importacao-core.js?v=20261203-balcao11';
+import {lerPrintRelatorioPix} from './pix-importacao-relatorio-imagem.js?v=20261203-balcao11';
 export function paginaPrecisaLeituraVisualPix(pagina){
  return !pagina.items?.some(i=>normalizar(i.str)==='VENDEDOR');
 }

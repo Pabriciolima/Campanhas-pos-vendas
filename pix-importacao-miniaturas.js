@@ -7,7 +7,7 @@ export function criarMiniaturasPix({render=()=>{},urlApi=URL}={}){
  const avisar=()=>render(itens);
  const revogar=i=>{if(i.urlLocal)urlApi.revokeObjectURL(i.urlLocal);};
  return {
- selecionar(files,grupo){for(const file of files){const antigo=itens.find(i=>i.nome===file.name&&i.grupo===grupo);if(antigo){revogar(antigo);itens=itens.filter(i=>i!==antigo);}const urlLocal=grupo==='pdf'&&!/^image\//.test(file.type||'')?'':urlApi.createObjectURL(file);itens.push({nome:file.name,grupo,urlLocal,preview:urlLocal,estado:'lendo',tamanho:file.size>=1048576?(file.size/1048576).toFixed(1)+' MB':Math.max(1,Math.round(file.size/1024))+' KB'});}avisar();},
+ selecionar(files,grupo){for(const file of files){const antigo=itens.find(i=>i.nome===file.name&&i.grupo===grupo);if(antigo){revogar(antigo);itens=itens.filter(i=>i!==antigo);}const urlLocal=grupo==='pdf'&&!/^image\//.test(file.type||'')?'':urlApi.createObjectURL(file);itens.push({nome:file.name,grupo,tipo:grupo==='pdf'&&/^image\//.test(file.type||'')?'Print':undefined,urlLocal,preview:urlLocal,estado:'lendo',tamanho:file.size>=1048576?(file.size/1048576).toFixed(1)+' MB':Math.max(1,Math.round(file.size/1024))+' KB'});}avisar();},
  atualizar(nome,grupo,dados){const i=itens.find(i=>i.nome===nome&&i.grupo===grupo);if(i){if(dados.urlLocal&&dados.urlLocal!==i.urlLocal)revogar(i);Object.assign(i,dados);}avisar();},
  removerGrupo(grupo){itens.filter(i=>i.grupo===grupo).forEach(revogar);itens=itens.filter(i=>i.grupo!==grupo);avisar();},
  limpar(){itens.forEach(revogar);itens=[];avisar();}

@@ -25,11 +25,13 @@ export function alinharPaginaRelatorioPix(pagina){
  const cos=Math.cos(angulo),sen=Math.sin(angulo);
  return {...pagina,items:pagina.items.map(i=>{const t=i.transform,x=t[4],y=t[5];return {...i,transform:[Math.hypot(t[0],t[1]),0,0,Math.hypot(t[2],t[3]),x*cos+y*sen,-x*sen+y*cos]};})};
 }
+// OCR pode ler a cedilha de Peças como g; exigir o título completo mantém a classificação restrita.
+export function tipoTituloRelatorioPix(texto){const n=normalizar(texto);return n.includes('CONSULTOR TECNICO')&&n.includes('O S FATURADAS')?'tecnico':/\bVENDA DE PE[CG]AS POR VENDEDOR\b/.test(n)?'balcao':null;}
 export function analisarPaginas(paginas, arquivo='Relatório.pdf') {
  paginas=paginas.map(alinharPaginaRelatorioPix);
  const textos=paginas.flatMap(p=>p.items.map(i=>i.str)).join(' ');
  const n=normalizar(textos);
- const tipo=n.includes('CONSULTOR TECNICO')&&n.includes('O S FATURADAS')?'tecnico':n.includes('VENDA DE PECAS POR VENDEDOR')?'balcao':null;
+ const tipo=tipoTituloRelatorioPix(textos);
  if(!tipo)throw Error(`${arquivo}: formato não reconhecido. Use o relatório de peças por vendedor ou consultor técnico / O.S. faturadas.`);
  const periodo=textos.match(/Data\s*Ref\.?\s*:\s*(\d{2}\/\d{2}\/\d{4})\s*a\s*(\d{2}\/\d{2}\/\d{4})/i);
  if(!periodo)throw Error(`${arquivo}: período de referência não identificado.`);

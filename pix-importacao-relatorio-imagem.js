@@ -1,4 +1,4 @@
-import {analisarPaginas,normalizar,numeroBR} from './pix-importacao-core.js?v=20261202-cuiaba9';
+import {analisarPaginas,normalizar,numeroBR,tipoTituloRelatorioPix} from './pix-importacao-core.js?v=20261203-balcao11';
 import {carregarLeitorOcrPix} from './pix-importacao-nps-imagem.js?v=20261202-print6';
 export function tipoRelatorioPix(file){
  if(file.size>15*1024*1024)throw Error('Selecione PDF ou print de até 15 MB por arquivo.');
@@ -26,10 +26,20 @@ export function localizarGradeRelatorioPix(data,w,h){
  const cinza=(x,y)=>{const i=(y*w+x)*4,a=data[i],b=data[i+1],c=data[i+2];return Math.max(a,b,c)-Math.min(a,b,c)<20&&(a+b+c)/3<210;};
  const ys=[];for(let y=0;y<h;y++){let n=0;for(let x=0;x<w;x++)if(cinza(x,y))n++;if(n>w*.65)ys.push(y);}
  const linhas=grupos(ys);if(linhas.length<3)throw Error('Não identifiquei a grade do relatório. Envie o print completo, nítido e sem cortar as colunas.');
- const top=linhas[0],bottom=linhas.at(-1),pontos=[];for(let x=0;x<w;x++)if(cinza(x,top))pontos.push(x);
- const left=pontos[0],right=pontos.at(-1),xs=[];for(let x=left;x<=right;x++){let n=0;for(let y=top;y<=bottom;y++)if(cinza(x,y))n++;if(n>(bottom-top)*.6)xs.push(x);}
- const colunas=grupos(xs);const minimo=Math.max(10,w*.012);while(colunas.length>2&&colunas[1]-colunas[0]<minimo)colunas.shift();while(colunas.length>2&&colunas.at(-1)-colunas.at(-2)<minimo)colunas.pop();if(colunas.length<5||colunas.length>45)throw Error('As colunas do print não ficaram legíveis. Envie uma imagem de melhor resolução.');
- return {linhas,colunas};
+ // A borda pontilhada da página e a faixa "Grade" não são o cabeçalho.
+ // Procura a primeira sequência com divisões verticais reais da tabela.
+ for(let inicio=0;inicio<Math.min(linhas.length-2,12);inicio++){
+  const top=linhas[inicio],bottom=linhas.at(-1),pontos=[];
+  for(let x=0;x<w;x++)if(cinza(x,top))pontos.push(x);
+  if(!pontos.length)continue;
+  const left=pontos[0],right=pontos.at(-1),xs=[];
+  for(let x=left;x<=right;x++){let n=0;for(let y=top;y<=bottom;y++)if(cinza(x,y))n++;if(n>(bottom-top)*.6)xs.push(x);}
+  const colunas=grupos(xs),minimo=Math.max(10,w*.012);
+  while(colunas.length>2&&colunas[1]-colunas[0]<minimo)colunas.shift();
+  while(colunas.length>2&&colunas.at(-1)-colunas.at(-2)<minimo)colunas.pop();
+  if(colunas.length>=5&&colunas.length<=45)return {linhas:linhas.slice(inicio),colunas};
+ }
+ throw Error('Não identifiquei as divisões da tabela no print. Inclua o cabeçalho e as colunas completas.');
 }
 function distancia(a,b){const d=Array.from({length:b.length+1},(_,i)=>i);for(let i=1;i<=a.length;i++){let ant=d[0];d[0]=i;for(let j=1;j<=b.length;j++){const velho=d[j];d[j]=Math.min(d[j]+1,d[j-1]+1,ant+(a[i-1]===b[j-1]?0:1));ant=velho;}}return d[b.length];}
 export function colunasFinanceirasPrint(cabecalhos,tipo){
@@ -80,7 +90,8 @@ export async function lerPrintRelatorioPix(file,informar=()=>{}){
    return {valor:'',sugestoes:[...new Set(leituras.map(l=>l.valor))]};
   }
   informar('Lendo título e período do print…');const titulo=await lerCelula(0,0,image.width,grade.linhas[0],{bloco:true});
-  const tecnico=normalizar(titulo).includes('CONSULTOR TECNICO'),labels=tecnico?['VLR TOTAL','TICKET MEDIO','OBJETIVO M O','OBJETIVO PECAS']:['VALOR VENDA','OBJETIVO','RENT'];
+  const tipo=tipoTituloRelatorioPix(titulo);if(!tipo)throw Error('Não identifiquei o título do relatório. Inclua Venda de Peças por Vendedor ou Consultor Técnico / O.S. Faturadas.');
+  const tecnico=tipo==='tecnico',labels=tecnico?['VLR TOTAL','TICKET MEDIO','OBJETIVO M O','OBJETIVO PECAS']:['VALOR VENDA','OBJETIVO','RENT'];
   let hs,indices,headerIndex=-1,erroCabecalho;
   for(let linha=0;linha<Math.min(4,grade.linhas.length-1);linha++){
    const y=grade.linhas[linha]+1,h=grade.linhas[linha+1]-grade.linhas[linha]-2;if(h<6)continue;

@@ -1,12 +1,12 @@
-import {lerPdfVisualPix,extrairTextoOuVisualPix} from './pix-importacao-pdf-visual.js?v=20261202-pdf-visual10';
+import {lerPdfVisualPix,extrairTextoOuVisualPix} from './pix-importacao-pdf-visual.js?v=20261203-balcao11';
 import {instalarEntradaNpsPix} from './pix-importacao-nps-entrada.js?v=20261202-colar7';
-import {lerPrintRelatorioPix,tipoRelatorioPix,concluirRevisaoPrintPix} from './pix-importacao-relatorio-imagem.js?v=20261202-pdf-visual10';
+import {lerPrintRelatorioPix,tipoRelatorioPix,concluirRevisaoPrintPix} from './pix-importacao-relatorio-imagem.js?v=20261203-balcao11';
 import {resumirNpsSemanaPix} from './pix-importacao-nps-semana.js?v=20261117-aviso1';
-import {criarMiniaturasPix,renderizarCartoesPix} from './pix-importacao-miniaturas.js?v=20261202-print6';
+import {criarMiniaturasPix,renderizarCartoesPix} from './pix-importacao-miniaturas.js?v=20261203-balcao11';
 import {escolherVersoesImportacaoPix} from './pix-importacao-comparacao.js?v=20261116-diaria2';
 import {lerImagemNps,lerImagemNpsGeral} from './pix-importacao-nps-imagem.js?v=20261202-filial-nps5';
 import {vincularNps,aplicarNpsImportacao,percentualNpsImportacao,filiaisDestinoNpsGeral,filtrarNpsGeralImportacao} from './pix-importacao-nps-core.js?v=20261202-filial-nps5';
-import {analisarPaginas,consolidar,cargoTipo,normalizar} from './pix-importacao-core.js?v=20261202-cuiaba9';
+import {analisarPaginas,consolidar,cargoTipo,normalizar} from './pix-importacao-core.js?v=20261203-balcao11';
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const moeda=n=>n==null?'—':n.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
