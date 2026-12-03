@@ -63,11 +63,20 @@ export function analisarPaginas(paginas, arquivo='Relatório.pdf') {
  if(!linhas.length)throw Error(`${arquivo}: nenhuma linha de vendedor foi identificada.`);
  return {arquivo,tipo,inicio,fim,linhas};
 }
+// Mesmo conjunto de palavras, sem aproximação, abreviação ou mudança de letras.
+// Apenas candidato único do setor pode ser vinculado; homônimos continuam pendentes.
+export function candidatosNomeImportacaoPix(linha,participantes){
+ const nome=normalizar(linha.nome),exatos=participantes.filter(p=>normalizar(p.nome)===nome);
+ if(exatos.length)return {candidatos:exatos,variacao:false};
+ const palavras=v=>normalizar(v).split(' ').sort().join('|');
+ if(nome.split(' ').length<3)return {candidatos:[],variacao:false};
+ return {candidatos:participantes.filter(p=>cargoTipo(p.cargo)===linha.tipo&&palavras(p.nome)===palavras(nome)),variacao:true};
+}
 export function consolidar(documentos, participantes, nucleos=[], vinculos={}, excluidos=new Set()) {
  const periodos=new Set(documentos.map(d=>d.inicio+'|'+d.fim));if(periodos.size>1)throw Error('Importe documentos do mesmo período. Os arquivos atuais têm datas diferentes.');
  const ativos=participantes.filter(p=>p.ativo!==false&&p.ativo!=='false');const individuais=[],semMovimento=[],pendencias=[],ignorados=[],vistos=new Set();
  documentos.forEach((doc,di)=>doc.linhas.forEach((r,ri)=>{
-  const key=`${di}:${ri}`;const candidatos=ativos.filter(p=>normalizar(p.nome)===normalizar(r.nome));
+  const key=`${di}:${ri}`,correspondencia=candidatosNomeImportacaoPix(r,ativos),candidatos=correspondencia.candidatos;
   const manual=vinculos[key];if(manual==='__ignorar__'){ignorados.push({...r,key,motivo:'Fora da campanha, confirmado na conferência.'});return;}const p=manual?ativos.find(p=>String(p.id)===String(manual)):candidatos.length===1?candidatos[0]:null;
   if(!p&&Number.isFinite(r.realizado)&&r.realizado<=0){ignorados.push({...r,key,motivo:'Sem movimento no relatório (realizado zerado ou negativo): não será considerado dia trabalhado.'});return;}
   if(!p){pendencias.push({...r,key,motivo:candidatos.length?'Nome presente em mais de uma filial. Selecione o cadastro correto.':'Nome não localizado. Selecione o cadastro ou deixe fora da importação.'});return;}
@@ -77,7 +86,7 @@ export function consolidar(documentos, participantes, nucleos=[], vinculos={}, e
   const identidade=[p.id,r.tipo,r.inicio,r.fim].join('|');
   if(vistos.has(identidade))throw Error(`Linha duplicada para ${p.nome}. Remova o documento repetido.`);vistos.add(identidade);
   if(Number.isFinite(r.realizado)&&r.realizado<=0){semMovimento.push({...r,filial:p.filial});ignorados.push({...r,key,nome:p.nome,filial:p.filial,motivo:'Sem movimento no relatório (realizado zerado ou negativo): não será considerado dia trabalhado.'});return;}
-  individuais.push({...r,key,funcionarioId:p.id,nome:p.nome,filial:p.filial,cargo:p.cargo,dn:p.dn,origem:'Individual',arquivosDetalhes:[{nome:r.arquivo,pagina:r.pagina,tipo:r.formatoFonte==='imagem'?'imagem':'pdf'}],arquivos:r.arquivo?[r.arquivo]:[],fontes:[r.nome],completo:true});
+  individuais.push({...r,key,funcionarioId:p.id,nome:p.nome,filial:p.filial,cargo:p.cargo,dn:p.dn,origem:'Individual',vinculoNome:manual?'manual':correspondencia.variacao?'mesmas-palavras':'exato',arquivosDetalhes:[{nome:r.arquivo,pagina:r.pagina,tipo:r.formatoFonte==='imagem'?'imagem':'pdf'}],arquivos:r.arquivo?[r.arquivo]:[],fontes:[r.nome],completo:true});
  }));
  const saida=[...individuais];const cobertura=[...individuais,...semMovimento];const filiais=new Set(cobertura.map(r=>normalizar(r.filial)));
  for(const p of ativos){
