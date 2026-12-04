@@ -18,7 +18,11 @@ export function preverImportacaoDiariaPix(linha,anterior={}){
  if(linha.osAbertaPercentual!=null)semanais.push({campo:'osAbertaPercentual',flag:'osAbertaInformada',valor:linha.osAbertaPercentual,rotulo:'O.S. em aberto (%)'});
  if(linha.margem!=null)semanais.push({campo:'margem',flag:'margemInformada',valor:linha.margem,rotulo:'Margem'});
  if(linha.npsImportado){semanais.push({campo:'metaNps',flag:'metaNpsInformada',valor:linha.npsImportado.meta,rotulo:'Meta NPS'},{campo:'realizadoNps',flag:'realizadoNpsInformado',valor:linha.npsImportado.realizado,rotulo:'NPS realizado'});}
- const alterados=semanais.filter(c=>!informado(anterior,c.campo,c.flag)||arred(anterior[c.campo])!==arred(c.valor));
- const conflitosSemanais=alterados.filter(c=>informado(anterior,c.campo,c.flag));
- return {data,dias,dia,temDia,conflitoDia,semanais,alterados,conflitosSemanais};
+ const salvosDoDia=dia?.indicadoresImportacao||{};
+ const valorAnterior=c=>Object.hasOwn(salvosDoDia,c.campo)?salvosDoDia[c.campo]:anterior[c.campo];
+ const informadoAntes=c=>Object.hasOwn(salvosDoDia,c.campo)||informado(anterior,c.campo,c.flag);
+ const alterados=semanais.filter(c=>!informadoAntes(c)||arred(valorAnterior(c))!==arred(c.valor));
+ const conflitosSemanais=temDia?alterados.filter(informadoAntes):[];
+ return {data,dias,dia,temDia,conflitoDia,semanais,alterados,conflitosSemanais,indicadoresAnteriores:Object.fromEntries(semanais.map(c=>[c.campo,valorAnterior(c)]))};
 }
+

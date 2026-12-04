@@ -1,4 +1,4 @@
-import {preverImportacaoDiariaPix} from './pix-importacao-diaria-core.js?v=20261203-os14';
+import {preverImportacaoDiariaPix} from './pix-importacao-diaria-core.js?v=20261204-data18';
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const moeda=n=>n==null||n===''||!Number.isFinite(Number(n))?'Não informado':Number(n).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 const pct=n=>n==null||n===''||!Number.isFinite(Number(n))?'Não informado':Number(n).toLocaleString('pt-BR')+'%';
@@ -17,15 +17,15 @@ export function renderizarComparacaoPix(c,escolha={}){
  const cards=(grupo,titulo,salvo,novo,origem)=>`<h3>${titulo}</h3><div class="pic-versions">${[['manter','Manter informação salva',salvo,origem],['importar','Usar nova importação',novo,novos]].map(([v,t,valor,f])=>`<article class="pic-version"><label class="pic-choice"><input type="radio" name="pin-${grupo}" value="${v}" ${escolha?.[grupo]===v?'checked':''}><span><strong>${t}</strong><small>${valor}</small></span></label><p class="pic-origin">Origem: ${esc(f)}</p></article>`).join('')}</div>`;
  const diario=p.conflitoDia?cards('dia',`Valores do dia ${data(p.data)}`,`Meta: ${moeda(p.dia.meta)} · Realizado: ${moeda(p.dia.realizado)}`,`Meta: ${moeda(b.meta)} · Realizado: ${moeda(b.realizado)}`,origemDia):`<p>O dia ${data(p.data)} ${p.temDia?'já tem os mesmos valores; será preservado':'será acrescentado, sem alterar os outros dias'}.</p>`;
  const format=c=>c.campo==='ticketMedio'?moeda:pct;
- const semanal=p.conflitosSemanais.length?cards('semanais','Indicadores da semana inteira',p.alterados.map(c=>esc(c.rotulo)+': '+format(c)(a[c.campo])).join('<br>'),p.alterados.map(c=>esc(c.rotulo)+': '+format(c)(c.valor)).join('<br>'),[a.importacaoSemanal?.financeiro?.arquivos?.join(' · '),a.importacaoSemanal?.nps?.arquivo||a.importacaoPdf?.nps?.arquivo,origemDia].filter(Boolean).join(' · ')):'<p>Indicadores semanais iguais serão reutilizados. Informações ainda não preenchidas serão adicionadas.</p>';
- return `<div class="pic-person"><h3>${esc(b.nome)}</h3><p>${esc(b.cargo)} · ${esc(b.filial)} · S${c.semana}</p></div><p class="pic-warning">Os demais dias desta semana serão preservados. Escolha separadamente os valores do dia e os indicadores semanais.</p>${diario}${semanal}<p class="pic-help">Campos sem informação nova permanecem como estão. O.S. informada na S4 participa da comparação. Não será criada uma cópia do lançamento.</p>`;
+ const semanal=p.conflitosSemanais.length?cards('semanais','Indicadores importados no dia '+data(p.data),p.alterados.map(c=>esc(c.rotulo)+': '+format(c)(p.indicadoresAnteriores?.[c.campo]??a[c.campo])).join('<br>'),p.alterados.map(c=>esc(c.rotulo)+': '+format(c)(c.valor)).join('<br>'),[a.importacaoSemanal?.financeiro?.arquivos?.join(' · '),a.importacaoSemanal?.nps?.arquivo||a.importacaoPdf?.nps?.arquivo,origemDia].filter(Boolean).join(' · ')):'<p>Indicadores semanais iguais serão reutilizados. Informações ainda não preenchidas serão adicionadas.</p>';
+ return `<div class="pic-person"><h3>${esc(b.nome)}</h3><p>${esc(b.cargo)} · ${esc(b.filial)} · S${c.semana}</p></div><p class="pic-warning">Os demais dias desta semana serão preservados. Compare somente os valores desta data; os demais dias permanecem preservados.</p>${diario}${semanal}<p class="pic-help">Campos sem informação nova permanecem como estão. O.S. informada na S4 participa da comparação. Não será criada uma cópia do lançamento.</p>`;
 }
 
 export function escolherVersoesImportacaoPix(conflitos){
  if(!conflitos.length)return Promise.resolve({});
  return new Promise(resolve=>{
   const dialog=document.createElement('dialog');dialog.className='pic-dialog';dialog.setAttribute('aria-labelledby','pic-title');
-  dialog.innerHTML='<header class="pic-header"><div><span>PIX DO PRESIDENTE · CONFERÊNCIA</span><h2 id="pic-title">Este lançamento já existe</h2><p>Compare as duas versões e escolha qual deve ficar salva.</p></div><button type="button" class="pic-close" aria-label="Cancelar comparação">×</button></header><div class="pic-progress" aria-live="polite"></div><div class="pic-content"></div><footer class="pic-footer"><button type="button" class="pic-cancel">Cancelar revisão</button><div><button type="button" class="pic-back">Anterior</button><button type="button" class="pic-next">Próximo</button><button type="button" class="pic-finish">Aplicar escolhas e importar</button></div></footer>';
+  dialog.innerHTML='<header class="pic-header"><div><span>PIX DO PRESIDENTE · CONFERÊNCIA</span><h2 id="pic-title">Já existem valores para esta data</h2><p>Compare as duas versões e escolha qual deve ficar salva.</p></div><button type="button" class="pic-close" aria-label="Cancelar comparação">×</button></header><div class="pic-progress" aria-live="polite"></div><div class="pic-content"></div><footer class="pic-footer"><button type="button" class="pic-cancel">Cancelar revisão</button><div><button type="button" class="pic-back">Anterior</button><button type="button" class="pic-next">Próximo</button><button type="button" class="pic-finish">Aplicar escolhas e importar</button></div></footer>';
   document.body.appendChild(dialog);let index=0,encerrado=false;const escolhas={};
   const $=s=>dialog.querySelector(s);
   const completa=c=>{const p=c.previa||preverImportacaoDiariaPix(c.importacao,c.salvo),e=escolhas[c.chave];return !!e&&(!p.conflitoDia||!!e.dia)&&(!p.conflitosSemanais.length||!!e.semanais);};
@@ -46,3 +46,4 @@ export function escolherVersoesImportacaoPix(conflitos){
   render();dialog.showModal();
  });
 }
+
