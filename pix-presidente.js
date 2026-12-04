@@ -1,3 +1,4 @@
+import { instalarPreFechamentoPix } from "./pix-pre-fechamento-ui.js?v=20261204-01";
 import {criarPreferenciasImportacaoPix} from './pix-importacao-preferencias.js?v=20261204-vinculo23';
 import {criarEvidenciasImportacaoPix} from './pix-importacao-evidencias.js?v=20261204-multidias19';
 import {criarConfirmadorPix,localizarConflitosPix} from './pix-importacao-lote.js?v=20261204-erro24';
@@ -2263,7 +2264,9 @@ function atualizarSelectsPix() {
     seletor =>
       preencherSelectPix(
         $(seletor),
-        filiais.map(
+        (seletor === "#pixFiltroFilialLancamento"
+          ? [...new Set([...filiais, ...estadoPix.lancamentos.map(l => l.filial).filter(Boolean)])]
+          : filiais).map(
           filial => ({
             value: filial,
             label: filial
@@ -5063,6 +5066,76 @@ async function excluirLancamentoPix(id) {
   }
 }
 
+async function lerPaginasPreFechamentoPix(consulta) {
+  const registros = [];
+  const tamanho = 500;
+  for (let inicio = 0; ; inicio += tamanho) {
+    const { data, error } = await consulta().order("id").range(inicio, inicio + tamanho - 1);
+    if (error) throw error;
+    registros.push(...(data || []));
+    if ((data || []).length < tamanho) return registros;
+  }
+}
+
+function configurarPreFechamentoPix() {
+  instalarPreFechamentoPix({
+    obterCompetencia: () => normalizarCompetenciaPix($("#competenciaGlobal")?.value || pixMesAtual()),
+    obterSemanaInicial: mes => {
+      if (mes < pixMesAtual()) return 4;
+      const dia = Number(new Intl.DateTimeFormat("pt-BR", {timeZone: "America/Belem", day: "numeric"}).format(new Date()));
+      return mes > pixMesAtual() ? 1 : Math.min(4, Math.ceil(dia / 7));
+    },
+    lerDados: async competencia => {
+      const [pessoas, registros] = await Promise.all([
+        lerPaginasPreFechamentoPix(() => supabase.from("pix_funcionarios").select("id,dados,ativo")),
+        lerPaginasPreFechamentoPix(() => supabase.from("pix_lancamentos").select("id,dados,filial").eq("competencia", competencia)),
+        usaRegraPixDiaria(competencia) ? npsUnidadePix.carregar().catch(() => {}) : Promise.resolve()
+      ]);
+      return {
+        historico: competencia < pixMesAtual(),
+        participantes: pessoas.filter(funcionarioPixAtivo).map(l => ({ ...l.dados, id: l.id })).filter(participantePixValido),
+        lancamentos: registros.map(l => ({ ...l.dados, id: l.id, competencia, filial: l.filial || l.dados?.filial }))
+      };
+    },
+    regras: {
+      nucleo: pixNucleoGestor,
+      npsGeral: (filial, mes) => npsUnidadePix.avaliar(filial, mes).status,
+      exigeNpsGeral: l => usaRegraPixDiaria(l.competencia) && l.semana === 4 &&
+        cargoUsaNpsPix(l.cargo) && !pixNucleoGestor(l),
+      pendenciasLancamento: l => {
+        const politica = pixPoliticaVigente(l.cargo, l.competencia);
+        if (!politica) return ["Cargo sem política PIX identificada"];
+        const itens = pendenciasCriticasPix(l, politica, l.cargo);
+        if (l.semMetaIndividual === true || l.semMetaIndividual === "true" || pixNumero(l.metaSemanal) <= 0) {
+          itens.push("Meta semanal não informada");
+        }
+        if (usaRegraPixDiaria(l.competencia)) {
+          const dias = normalizarDiasPix(l);
+          const pendentes = dias.filter(dia => !dia.informado).length;
+          if (!dias.length) itens.push("Nenhum dia selecionado para conferência");
+          else if (pendentes) itens.push(pendentes === 1 ? "1 dia sem realizado" : `${pendentes} dias sem realizado`);
+        }
+        if (l.auditoriaPendente === true || l.pendenciasAuditoriaFonte?.length) {
+          itens.push("Divergência entre lançamento e evidência");
+        }
+        return itens;
+      }
+    },
+    abrirLancamentos: (filial, semana) => {
+      abrirViewPix("lancamentos");
+      const campoFilial = $("#pixFiltroFilialLancamento");
+      const valor = [...campoFilial.options].find(opcao => pixFilialNucleoNormalizada(opcao.value) === pixFilialNucleoNormalizada(filial));
+      if (!valor) campoFilial.add(new Option(filial, filial));
+      campoFilial.value = valor?.value || filial;
+      $("#pixFiltroSemanaLancamento").value = String(semana);
+      $("#pixFiltroCargoLancamento").value = "";
+      campoFilial.dispatchEvent(new Event("change", {bubbles: true}));
+      campoFilial.focus();
+    },
+    abrirNps: (filial, mes) => void npsUnidadePix.abrir(filial, mes)
+  });
+}
+
 function configurarEventosPix() {
   instalarConferenciaPixFonte();
   /*
@@ -5458,6 +5531,7 @@ document.addEventListener(
   async () => {
     atualizarSelectsPix();
     configurarEventosPix();
+    configurarPreFechamentoPix();
     abrirViewPix("dashboard");
     renderTudoPix();
 

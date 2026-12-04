@@ -24,6 +24,7 @@
               <link rel="stylesheet" href="./crm-module.css?v=20261106-dark-contrast-v2" />
               <link rel="stylesheet" href="garantia-module.css?v=20261104-dark-contrast2" />
               <link rel="stylesheet" href="./evidencias-pix.css?v=20260826-05" />
+              <link rel="stylesheet" href="./pix-pre-fechamento.css?v=20261204-01" />
               <link rel="stylesheet" href="./alerts-premium.css?v=20260716-01" />
               <link rel="stylesheet" href="./importacao-funcionarios.css?v=20260716-01" />
               <link rel="stylesheet" href="./politicas-penalidades.css?v=20260717-01" />
@@ -855,6 +856,7 @@
                           <h2>Lançamentos</h2>
                         </div>
                         <div class="panel-header-actions" id="pixLancamentosAcoes">
+                          <button type="button" id="btnPixPreFechamento" class="secondary">Pré-fechamento</button>
                           <button type="button" id="btnNovoLancamentoPix" class="primary pix-primary-button">
                             + Novo lançamento
                           </button>
@@ -1085,6 +1087,29 @@
                 </form>
               </dialog>
 
+              <dialog id="pixPreFechamento" class="pix-pf" aria-labelledby="pixPreFechamentoTitulo">
+                <header class="pix-pf-top">
+                  <div>
+                    <small>PIX DO PRESIDENTE · <span data-pf-competencia></span></small>
+                    <h2 id="pixPreFechamentoTitulo">Pré-fechamento por filial</h2>
+                    <p>Confira o que falta antes de fechar a semana. Nenhum lançamento é alterado aqui.</p>
+                  </div>
+                  <form method="dialog"><button type="submit" aria-label="Fechar pré-fechamento" autofocus>Fechar</button></form>
+                </header>
+                <div class="pix-pf-conteudo">
+                  <div class="pix-pf-filtros">
+                    <label>Semana<select data-pf-semana><option value="1">Semana 1</option><option value="2">Semana 2</option><option value="3">Semana 3</option><option value="4">Semana 4</option></select></label>
+                    <label>Filial<select data-pf-filial><option value="">Todas as filiais</option></select></label>
+                    <label>Situação<select data-pf-status><option value="">Todas as situações</option><option value="pendente">Com pendências</option><option value="pronta">Sem pendências</option><option value="revisar">Requer conferência</option></select></label>
+                    <button type="button" data-pf-atualizar>Atualizar</button>
+                  </div>
+                  <div class="pix-pf-resumo" data-pf-resumo aria-label="Resumo das filiais"></div>
+                  <p class="pix-pf-orientacao" data-pf-orientacao></p>
+                  <p class="pix-pf-mensagem" data-pf-mensagem role="status"></p>
+                  <section class="pix-pf-lista" data-pf-lista aria-label="Situação por filial"></section>
+                </div>
+              </dialog>
+
               <dialog id="modalPixPresidente" class="pix-dialog">
                 <form id="formPixPresidente" class="modal-form wide">
                   <div class="modal-header">
@@ -1183,7 +1208,7 @@
 <script src="./performance-vendors.js?v=20261127-dir-native-print1"></script>
               <script src="./alerts-premium.js?v=20260716-01"></script>
               <script type="module" src="./script.js?v=20261127-diretoria1"></script>
-              <script type="module" src="./pix-presidente.js?v=20261204-erro24"></script>
+              <script type="module" src="./pix-presidente.js?v=20261204-pf01"></script>
               <script type="module" src="./pix-importacao.js?v=20261204-erro24"></script>
               <script type="module" src="./importacao-funcionarios.js?v=20261022-agua-boa-4774"></script>
               <script src="./pix-historico-individual.js?v=20261021-filtros-historico-v1"></script>
