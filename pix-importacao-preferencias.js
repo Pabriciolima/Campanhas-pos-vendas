@@ -1,4 +1,4 @@
-import {normalizar,cargoTipo,ativoImportacaoPix,candidatosNomeImportacaoPix} from './pix-importacao-core.js?v=20261204-nomes21';
+import {normalizar,cargoTipo,ativoImportacaoPix,candidatosNomeImportacaoPix} from './pix-importacao-core.js?v=20261204-vinculo23';
 // Altera somente o cadastro selecionado, preservando os demais campos e todo o histórico financeiro.
 export function criarPreferenciasImportacaoPix(cliente,{agora=()=>new Date().toISOString(),filiais=[]}={}){
  async function alterar(esperado,aplicar){
@@ -19,10 +19,9 @@ export function criarPreferenciasImportacaoPix(cliente,{agora=()=>new Date().toI
    const alias=String(nome||'').trim();if(normalizar(alias).length<3||alias.length>240||!['tecnico','balcao','nps'].includes(tipo))throw Error('Nome ou setor inválido para vínculo.');
    return alterar(p,atual=>{
     if(!ativoImportacaoPix(atual))throw Error('Este colaborador está inativo. Reative-o na Base de participantes para vincular.');
-    if(tipo!=='nps'&&cargoTipo(atual.cargo)!==tipo)throw Error('O cargo do cadastro não pertence ao setor do relatório.');
     const aliases=Array.isArray(atual.aliasesImportacaoPix)?atual.aliasesImportacaoPix:[];
     const novos=aliases.filter(a=>!(normalizar(a.nome)===normalizar(alias)&&a.tipo===tipo&&normalizar(a.filial)===normalizar(atual.filial)));
-    novos.push({nome:alias,tipo,filial:atual.filial,vinculadoEm:agora()});
+    novos.push({nome:alias,tipo,filial:atual.filial,vinculadoEm:agora(),somenteIdentidade:tipo!=='nps'&&cargoTipo(atual.cargo)!==tipo,cargoConfirmado:atual.cargo});
     return {...atual,aliasesImportacaoPix:novos,atualizadoEm:agora()};
    });
   },

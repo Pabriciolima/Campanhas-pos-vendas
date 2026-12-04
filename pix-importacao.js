@@ -9,7 +9,7 @@ import {criarMiniaturasPix,renderizarCartoesPix} from './pix-importacao-miniatur
 import {escolherVersoesImportacaoPix} from './pix-importacao-comparacao.js?v=20261204-data18';
 import {lerImagemNps,lerImagemNpsGeral} from './pix-importacao-nps-imagem.js?v=20261203-nps-cabecalho15';
 import {vincularNps,aplicarNpsImportacao,percentualNpsImportacao,filiaisDestinoNpsGeral,filtrarNpsGeralImportacao} from './pix-importacao-nps-core.js?v=20261204-nomes21';
-import {analisarPaginas,consolidar,cargoTipo,normalizar,ativoImportacaoPix,candidatosNomeImportacaoPix,opcoesVinculoPix} from './pix-importacao-core.js?v=20261204-nomes21';
+import {analisarPaginas,consolidar,cargoTipo,normalizar,ativoImportacaoPix,candidatosNomeImportacaoPix,opcoesVinculoPix} from './pix-importacao-core.js?v=20261204-vinculo23';
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const moeda=n=>n==null?'—':n.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
@@ -243,7 +243,6 @@ async function memorizarVinculoPix(key,id,nps=false){
  if(!id||id==='__ignorar__'){links[key]=id;recalcular();return;}
  const [di,ri]=key.split(':').map(Number),linha=nps?npsDocs[di]?.linhas?.[ri]:(documentos[di]?.linhas?.find(l=>l.indiceRevisao===ri)||documentos[di]?.linhas?.[ri]),p=base.participantes.find(p=>String(p.id)===String(id)&&ativoImportacaoPix(p));
  if(!linha||!p){status('Cadastro inválido ou inativo. Atualize a base antes de vincular.',true);recalcular();return;}
- if(!nps&&cargoTipo(p.cargo)!==linha.tipo){status(p.nome+' está cadastrado como '+p.cargo+', mas este relatório é de '+(linha.tipo==='balcao'?'balcão / peças':'consultores técnicos')+'. Envie o relatório do setor correspondente ou confira o cargo na Base de participantes. Nenhum valor foi gravado.',true);return;}
  if(typeof window.salvarVinculoImportacaoPix!=='function'){status('Atualize a página para salvar o vínculo compartilhado.',true);return;}
  ocupado=true;fase='vinculo';atualizarAcoes();status('Salvando vínculo de '+linha.nome+' em '+p.filial+'…');
  try{base=await window.salvarVinculoImportacaoPix(p,{nome:linha.nome,tipo:nps?'nps':linha.tipo});links[key]=id;recalcular();status('Vínculo salvo para '+p.nome+' · '+p.filial+'. Será reutilizado nas próximas importações.');}

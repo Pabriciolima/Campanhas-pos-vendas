@@ -102,7 +102,7 @@ function consolidarPeriodoPix(documentos, participantes, nucleos=[], vinculos={}
   if(!p){pendencias.push({...r,key,motivo:correspondencia.incompativel?'Nome identificado, mas o cargo cadastrado pertence a outro setor. Confira o relatório e o cargo na Base de participantes.':candidatos.length?'Nome presente em mais de uma filial. Selecione o cadastro correto.':'Nome não localizado. Selecione o cadastro ou deixe fora da importação.'});return;}
   if(excluidos.has(String(p.id))){ignorados.push({...r,key,motivo:'Removido deste lote de importação.'});return;}
   const cargo=cargoTipo(p.cargo);
-  if(cargo!==r.tipo){ignorados.push({...r,key,motivo:`Cargo cadastrado: ${p.cargo}. Esta linha não pertence a este setor.`});return;}
+  if(cargo!==r.tipo){ignorados.push({...r,key,motivo:`Nome vinculado a ${p.nome} · ${p.filial}. Cargo cadastrado: ${p.cargo}. Este relatório é de outro setor; o vínculo foi preservado, mas os indicadores não serão usados para apurar este cargo.`});return;}
   const identidade=[p.id,r.tipo,r.inicio,r.fim].join('|');
   if(vistos.has(identidade))throw Error(`Linha duplicada para ${p.nome}. Remova o documento repetido.`);vistos.add(identidade);
   if(Number.isFinite(r.realizado)&&r.realizado<=0){semMovimento.push({...r,filial:p.filial});ignorados.push({...r,key,nome:p.nome,filial:p.filial,motivo:'Sem movimento no relatório (realizado zerado ou negativo): não será considerado dia trabalhado.'});return;}

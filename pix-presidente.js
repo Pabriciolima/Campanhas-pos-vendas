@@ -1,4 +1,4 @@
-import {criarPreferenciasImportacaoPix} from './pix-importacao-preferencias.js?v=20261204-nomes21';
+import {criarPreferenciasImportacaoPix} from './pix-importacao-preferencias.js?v=20261204-vinculo23';
 import {criarEvidenciasImportacaoPix} from './pix-importacao-evidencias.js?v=20261204-multidias19';
 import {criarConfirmadorPix,localizarConflitosPix} from './pix-importacao-lote.js?v=20261204-nomes21';
 import {aplicarStatusAuditoriaPix,registrarAuditoriaStatusPix} from './pix-auditoria-status.js?v=20261103-audit10';
