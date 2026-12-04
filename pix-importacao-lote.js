@@ -1,4 +1,4 @@
-import {normalizar,centavos,cargoTipo} from './pix-importacao-core.js?v=20261204-nomes21';
+import {normalizar,centavos,cargoTipo} from './pix-importacao-core.js?v=20261204-equipe31';
 import {dataImportacaoPix,diasSalvosPix,preverImportacaoDiariaPix} from './pix-importacao-diaria-core.js?v=20261204-data18';
 const informado=(r,c,f)=>r?.[f]??Boolean(r&&r[c]!=null&&String(r[c]).trim()!=='');
 export function assinaturaRegistroPix(r){const ord=v=>Array.isArray(v)?v.map(ord):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,ord(v[k])])):v;return JSON.stringify(ord(r));}
@@ -53,14 +53,16 @@ function prepararDiaPix(linhas,semana,participantes,registros,{atualizar=false,r
   const importarDia=diaEscolhido!=='manter'&&(!previa.temDia||previa.conflitoDia);
   if(importarDia)dias[data]={...(dias[data]||{}),meta:centavos(l.meta),realizado:centavos(l.realizado)};
   const importarSemanais=semanaEscolhida!=='manter',mudancas=importarSemanais?previa.alterados:[];
-  if(!importarDia&&!mudancas.length){mantidos++;continue;}
+  const mudouVinculo=l.pendenciasEquipe&&JSON.stringify(anterior?.pendenciasEquipePorDia?.[data]||[])!==JSON.stringify(l.pendenciasEquipe);
+  const mudouCobertura=l.coberturaEquipe&&JSON.stringify(anterior?.coberturaEquipePorDia?.[data]||[])!==JSON.stringify(l.coberturaEquipe);
+  if(!importarDia&&!mudancas.length&&!mudouCobertura&&!mudouVinculo){mantidos++;continue;}
   if(importarSemanais){
    const snapshot={...(dias[data]?.indicadoresImportacao||{})};
    for(const c of previa.semanais)snapshot[c.campo]=c.valor;
    if(Object.keys(snapshot).length)dias[data]={...dias[data],indicadoresImportacao:snapshot};
   }
   const id=anterior?.id||`pix_imp_${competencia}_${semana}_${ident}`;
-  const dados={...(anterior||{}),funcionarioId:p.id,nome:p.nome,cargo:p.cargo,filial:nucleo?nucleo[0]:p.filial,dn:p.dn||'',competencia,semana:Number(semana),datasAvaliadas:Object.keys(dias).sort(),diasCalendario:dias,
+  const dados={...(anterior||{}),pendenciasEquipePorDia:{...(anterior?.pendenciasEquipePorDia||{}),...(l.pendenciasEquipe?{[data]:l.pendenciasEquipe}:{})},coberturaEquipePorDia:{...(anterior?.coberturaEquipePorDia||{}),...(l.coberturaEquipe?{[data]:l.coberturaEquipe}:{})},funcionarioId:p.id,nome:p.nome,cargo:p.cargo,filial:nucleo?nucleo[0]:p.filial,dn:p.dn||'',competencia,semana:Number(semana),datasAvaliadas:Object.keys(dias).sort(),diasCalendario:dias,
    metaSemanal:centavos(Object.values(dias).reduce((s,d)=>s+Number(d.meta||0),0)),realizadoSemanal:centavos(Object.values(dias).reduce((s,d)=>s+Number(d.realizado||0),0)),
    ticketMedio:anterior?.ticketMedio??0,ticketMedioInformado:informado(anterior,'ticketMedio','ticketMedioInformado'),margem:anterior?.margem??0,margemInformada:informado(anterior,'margem','margemInformada'),
    metaNps:anterior?.metaNps??0,metaNpsInformada:informado(anterior,'metaNps','metaNpsInformada'),realizadoNps:anterior?.realizadoNps??0,realizadoNpsInformado:informado(anterior,'realizadoNps','realizadoNpsInformado'),osAbertaPercentual:anterior?.osAbertaPercentual??0,osAbertaInformada:informado(anterior,'osAbertaPercentual','osAbertaInformada'),criadoEm:anterior?.criadoEm||agora,atualizadoEm:agora};
@@ -103,7 +105,7 @@ export function prepararLotePix(linhas,semana,participantes,registros,opcoes={})
  const lote=[...porId.values()],novos=lote.filter(r=>!iniciais.has(r.id)).length;
  return {lote,evidencias,novos,atualizados:lote.length-novos,mantidos,diasImportados:datas.length};
 }
-export function criarConfirmadorPix({carregar,gravar,bloqueado,atualizarTela,prepararEvidencias,limparEvidencias}){
+export function criarConfirmadorPix({carregar,gravar,bloqueado,atualizarTela,prepararEvidencias,limparEvidencias,recalcularEquipe}){
  let executando=false;
  return async(linhas,semana,opcoes={})=>{
   if(executando)throw Error('Uma importação já está em andamento.');if(bloqueado())throw Error('Os lançamentos estão bloqueados pelo diretor.');executando=true;
@@ -111,6 +113,7 @@ export function criarConfirmadorPix({carregar,gravar,bloqueado,atualizarTela,pre
    const {participantes,registros}=await carregar(linhas),p=prepararLotePix(linhas,semana,participantes,registros,opcoes);
    if(bloqueado())throw Error('Os lançamentos foram bloqueados. A importação não foi gravada.');
    if(prepararEvidencias&&p.lote.length)p.lote=await prepararEvidencias(p.lote,p.evidencias,opcoes);
+   if(recalcularEquipe)Object.assign(p,await recalcularEquipe(p,{participantes,registros,linhas,semana,opcoes}));
    if(bloqueado())throw Error('Os lançamentos foram bloqueados. A importação não foi gravada.');
    const ids=p.lote.length?await gravar(p.lote):[];if(!Array.isArray(ids)||ids.length!==p.lote.length)throw Error('Não foi possível confirmar todos os registros. Atualize a lista antes de tentar novamente.');
    const avisos=[];try{await atualizarTela();}catch{avisos.push('A lista não atualizou. Recarregue a página; os registros foram salvos e preservados.');}

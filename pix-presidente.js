@@ -1,9 +1,11 @@
+import {cargoTipo as cargoTipoEquipePix} from './pix-importacao-core.js?v=20261204-equipe31';
+import {reprocessarEquipePix} from './pix-equipe-core.js?v=20261204-equipe31';
 import {criarNpsGeralManualPix} from './pix-nps-manual-servico.js?v=20261204-npsmanual29';
 import {prepararNpsIndependentePix} from './pix-importacao-nps-independente.js?v=20261204-npsmanual29';
 import { instalarPreFechamentoPix } from "./pix-pre-fechamento-ui.js?v=20261204-01";
 import {criarPreferenciasImportacaoPix} from './pix-importacao-preferencias.js?v=20261204-vinculo23';
 import {criarEvidenciasImportacaoPix} from './pix-importacao-evidencias.js?v=20261204-multidias19';
-import {criarConfirmadorPix,localizarConflitosPix} from './pix-importacao-lote.js?v=20261204-erro24';
+import {criarConfirmadorPix,localizarConflitosPix} from './pix-importacao-lote.js?v=20261204-equipe31';
 import {aplicarStatusAuditoriaPix,registrarAuditoriaStatusPix} from './pix-auditoria-status.js?v=20261103-audit10';
 import {auditarPix} from "./pix-auditoria-core.js?v=20261103";
 import {instalarConferenciaPixFonte,coletarConferenciaPixFonte,preencherConferenciaPixFonte,renderizarPainelAuditoriaPix} from "./pix-auditoria-fonte.js?v=20261104-hide-panel1";
@@ -1750,6 +1752,8 @@ function calcularPixIndividual(lancamento) {
       cargo
     );
 
+  const equipePendente=lancamento.consolidacaoEquipe?.pendente===true;
+  if(equipePendente)dadosCriticosPendentes.push('Equipe incompleta: '+lancamento.consolidacaoEquipe.pendencias.join('; '));
   const dadosCriticosCompletos =
     dadosCriticosPendentes.length === 0;
 
@@ -1762,7 +1766,7 @@ function calcularPixIndividual(lancamento) {
    */
   const bonusBase =
     regraDiaria
-      ? apuracaoDiaria.bonusBase
+      ? (equipePendente?0:apuracaoDiaria.bonusBase)
       : (
           dadosCriticosCompletos && atingiuMeta
             ? politica.bonusBase
@@ -1783,7 +1787,7 @@ function calcularPixIndividual(lancamento) {
     ? !!apuracaoDiaria?.atingiuAcumulado
     : dadosCriticosCompletos && atingiuMeta;
   const bonusFaixa =
-    indicadorInformado && metaSemanalElegivel
+    !equipePendente && indicadorInformado && metaSemanalElegivel
       ? pixBonusFaixa(politica, indicador)
       : 0;
 
@@ -5378,7 +5382,7 @@ async function carregarParticipantesPixUmaVez() {
       .map(linha => ({
         ...(linha.dados || {}),
         id: linha.id,
-        ativo: linha.ativo !== false
+        ativo: linha.ativo !== false && linha.dados?.ativo !== false && linha.dados?.ativo !== "false"
       }))
       .sort(
         (a, b) =>
@@ -5422,11 +5426,10 @@ async function carregarLancamentosPixUmaVez() {
     .select("id,dados");
 
   if (competencia) consulta = consulta.eq("competencia", competencia);
-  if (filial) consulta = consulta.eq("filial", filial);
+  // Carrega a competência completa: os filtros visuais são aplicados após consolidar núcleos.
 
-  const { data, error } = await consulta;
-
-  if (error) throw error;
+  const data=[];
+  for(let inicio=0;;inicio+=500){const {data:parte,error}=await consulta.order('id').range(inicio,inicio+499);if(error)throw error;data.push(...(parte||[]));if((parte||[]).length<500)break;}
 
   estadoPix.lancamentos = (data || []).map(
     linha => ({
@@ -5492,7 +5495,7 @@ ${erro.message || erro}`
       if (evento.eventType === "DELETE") {
         estadoPix.funcionarios = estadoPix.funcionarios.filter(item => String(item.id) !== id);
       } else {
-        const atualizado = { ...(linha.dados || {}), id, ativo: linha.ativo !== false };
+        const atualizado = { ...(linha.dados || {}), id, ativo: linha.ativo !== false && linha.dados?.ativo !== false && linha.dados?.ativo !== "false" };
         const indice = estadoPix.funcionarios.findIndex(item => String(item.id) === id);
         if (indice >= 0) estadoPix.funcionarios.splice(indice, 1, atualizado);
         else estadoPix.funcionarios.push(atualizado);
@@ -5694,6 +5697,14 @@ window.confirmarImportacaoPix = (...args) => {
   carregar: carregarContextoImportacaoPix,
   prepararEvidencias:(...args)=>anexosLotePix().preparar(...args),
   limparEvidencias:()=>anexosLotePix().limpar(),
+  recalcularEquipe:(p,{participantes,registros,linhas,semana,opcoes})=>{
+   const individuais=p.lote.filter(r=>['tecnico','balcao'].includes(cargoTipoEquipePix(r.dados.cargo)));
+   const mapa=new Map(registros.map(r=>[r.id,r]));for(const r of individuais)mapa.set(r.id,{...r.dados,id:r.id,__versaoBanco:r.updated_at});
+   const periodos=[...new Set(linhas.map(l=>(l.dataImportacao||l.inicio).slice(0,7)+'|'+Number(semana)))];
+   const derivados=reprocessarEquipePix(participantes,[...mapa.values()],PIX_NUCLEOS_GESTORES,{periodos,excluidos:opcoes.excluidos||[],preservarManuais:false});
+   const lote=[...individuais,...derivados.lote],ids=new Set(registros.map(r=>r.id)),novos=lote.filter(r=>!ids.has(r.id)).length;
+   return {lote,novos,atualizados:lote.length-novos,equipeParcial:derivados.auditoria.filter(r=>r.parcial).length};
+  },
   gravar: async lote => {
     const {data,error}=await supabase.from('pix_lancamentos').upsert(lote,{onConflict:'id'}).select('id');
     if(error)throw error;
