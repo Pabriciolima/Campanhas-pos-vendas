@@ -326,7 +326,7 @@
 <link rel="stylesheet" href="./compras-politicas-layout.css?v=20261030-finais" media="screen">
 <link rel="stylesheet" href="./pix-importacao.css?v=20261204-erro24">
 <link rel="stylesheet" href="./diretoria/diretoria.css?v=20261203-apms-beneficiarios">
-<link rel="stylesheet" href="./funilaria-module.css?v=20261203" /><link rel="stylesheet" href="./pix-importacao-preferencias.css?v=20261203-excluir16" /><link rel="stylesheet" href="./pix-layout-legivel.css?v=20261204-legivel33"></head>
+<link rel="stylesheet" href="./funilaria-module.css?v=20261203" /><link rel="stylesheet" href="./pix-importacao-preferencias.css?v=20261203-excluir16" /><link rel="stylesheet" href="./pix-layout-legivel.css?v=20261204-legivel33"><link rel="stylesheet" href="./oficina-importacao.css?v=20261204-oficina34"></head>
 
             <body>
 <a class="skip-to-content" href="#conteudoPrincipal">Ir para o conteúdo</a>
@@ -637,15 +637,12 @@
                         <h2>Lançamentos da campanha</h2>
                       </div>
                       <div class="panel-header-actions" id="produtivosLancamentosAcoes">
-                        <button type="button" id="btnBaixarModeloRelatorioProdutivos" class="secondary"
-                          onclick="window.baixarModeloProdutivosSeguro(event)">
-                          Baixar modelo
-                        </button>
+                        
 
                         <button type="button" id="btnImportarRelatorioProdutivos" class="secondary"
-                          onclick="window.abrirImportacaoProdutivosSeguro(event)"
+                          
                           style="background:#0b3154;color:#fff;border-color:#0b3154">
-                          Importar relatório
+                          Importar PDFs da Oficina
                         </button>
 
                         <button id="btnNovoLancamento" class="primary">
@@ -1232,108 +1229,7 @@
 <script type="module" src="./crm-module.js?v=20261130-calculo-crm1"></script>
 
 
-              <script>
-                /*
-                LOADER SEGURO DA IMPORTAÇÃO V15
-                O clique carrega o módulo diretamente e não depende de
-                addEventListener registrado anteriormente.
-                */
-                window.__importadorPromise = null;
-
-                window.__carregarImportador = async function () {
-                  if (
-                    window.importacaoRelatorioSistema
-                  ) {
-                    return window.importacaoRelatorioSistema;
-                  }
-
-                  if (!window.__importadorPromise) {
-                    window.__importadorPromise =
-                      import(
-                        "./importacao-relatorio-sistema.js?v=20261116-sem-importacao-pix"
-                      );
-                  }
-
-                  try {
-                    await window.__importadorPromise;
-
-                    const api =
-                      window.importacaoRelatorioSistema;
-
-                    if (!api) {
-                      throw new Error(
-                        "O módulo foi carregado, mas a API window.importacaoRelatorioSistema não foi criada."
-                      );
-                    }
-
-                    return api;
-                  } catch (erro) {
-                    window.__importadorPromise = null;
-
-                    console.error(
-                      "[IMPORTAÇÃO] ERRO REAL AO CARREGAR:",
-                      erro
-                    );
-
-                    const detalhe =
-                      erro?.message ||
-                      String(erro);
-
-                    const mensagem =
-                      "Não foi possível carregar a área de importação.\n\n" +
-                      "Detalhe técnico: " +
-                      detalhe;
-
-                    if (
-                      window.CampanhaUI &&
-                      typeof window.CampanhaUI.alert === "function"
-                    ) {
-                      await window.CampanhaUI.alert(
-                        mensagem,
-                        {
-                          tipo: "erro",
-                          titulo:
-                            "Falha ao abrir importação"
-                        }
-                      );
-                    } else {
-                      window.alert(mensagem);
-                    }
-
-                    throw erro;
-                  }
-                };
-
-                window.abrirImportacaoProdutivosSeguro =
-                  async function (evento) {
-                    evento?.preventDefault();
-                    evento?.stopPropagation();
-
-                    if (
-                      window.bloqueioLancamentos?.bloqueado ||
-                      document.body.classList.contains("lancamentos-bloqueados")
-                    ) {
-                      window.bloqueioLancamentos?.exigirLiberado?.();
-                      return false;
-                    }
-
-                    const api =
-                      await window.__carregarImportador();
-
-                    return api.abrirProdutivos();
-                  };
-
-                window.baixarModeloProdutivosSeguro =
-                  async function (evento) {
-                    evento?.preventDefault();
-                    evento?.stopPropagation();
-
-                    const api =
-                      await window.__carregarImportador();
-
-                    return api.baixarModeloProdutivos();
-                  };
-              </script>
+              <script type="module" src="./oficina-importacao-ui.js?v=20261204-oficina34"></script>
 
               <script>
                 /*
