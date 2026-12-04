@@ -1,3 +1,4 @@
+import {prepararNpsIndependentePix} from './pix-importacao-nps-independente.js?v=20261204-npssolo27';
 import { instalarPreFechamentoPix } from "./pix-pre-fechamento-ui.js?v=20261204-01";
 import {criarPreferenciasImportacaoPix} from './pix-importacao-preferencias.js?v=20261204-vinculo23';
 import {criarEvidenciasImportacaoPix} from './pix-importacao-evidencias.js?v=20261204-multidias19';
@@ -5740,3 +5741,20 @@ window.inativarParticipanteImportacaoPix=async (p,alias)=>refletirPreferenciaImp
 window.excluirNomeApuracoesImportacaoPix=async dados=>{const p=await preferenciasImportacaoPix.excluirNome(dados);return {...refletirPreferenciaImportacaoPix(p),exclusaoNomeId:p.id};};
 
 
+
+
+// NPS é um indicador independente; não preenche nem redistribui valores diários.
+window.conferirNpsIndependentePix=async(linhas,contexto)=>{
+ const {participantes,registros}=await carregarContextoImportacaoPix([{inicio:contexto.competencia+'-01'}]);
+ return prepararNpsIndependentePix(linhas,participantes,registros,{...contexto,exigirConferencia:false}).conflitos;
+};
+let salvandoNpsIndependentePix=false;
+window.confirmarNpsIndependentePix=async(linhas,contexto)=>{
+ if(salvandoNpsIndependentePix)throw Error('O NPS já está sendo salvo.');
+ const bloqueado=()=>window.bloqueioLancamentos?.bloqueado||document.body.classList.contains('lancamentos-bloqueados');
+ if(bloqueado())throw Error('Os lançamentos estão bloqueados pelo diretor.');salvandoNpsIndependentePix=true;
+ try{const {participantes,registros}=await carregarContextoImportacaoPix([{inicio:contexto.competencia+'-01'}]);const p=prepararNpsIndependentePix(linhas,participantes,registros,contexto);if(bloqueado())throw Error('Os lançamentos foram bloqueados.');
+ if(p.lote.length){await anexosLotePix().preparar(p.lote,p.evidencias,{arquivos:contexto.arquivos||[]});if(bloqueado())throw Error('Os lançamentos foram bloqueados.');const {data,error}=await supabase.from('pix_lancamentos').upsert(p.lote,{onConflict:'id'}).select('id');if(error)throw error;if(data?.length!==p.lote.length)throw Error('Confira os lançamentos antes de tentar gravar o NPS novamente.');}
+ let aviso='';try{await carregarLancamentosPixUmaVez();renderTudoPix();}catch{aviso='O NPS foi salvo. Recarregue a página para atualizar a apuração.';}return{quantidade:p.lote.length,mantidos:p.mantidos,aviso};
+ }finally{salvandoNpsIndependentePix=false;}
+};

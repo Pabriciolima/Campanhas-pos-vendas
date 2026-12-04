@@ -42,7 +42,7 @@ export function interpretarOcrNps(cabecalho,palavras,competencia,arquivo='Imagem
  if(dns.length===1)linhas.filter(r=>r.total&&!r.dn).forEach(r=>r.dn=dns[0]);
  return {competencia,mesCabecalho:mes,arquivo,linhas};
 }
-export function vincularNps(documentos,participantes,vinculos={}){
+export function vincularNps(documentos,participantes,vinculos={},catalogoFiliais=[]){
  const saida=[];
  documentos.forEach((doc,di)=>doc.linhas.forEach((r,ri)=>{
   const key=`${di}:${ri}`,manual=vinculos[key];
@@ -50,8 +50,8 @@ export function vincularNps(documentos,participantes,vinculos={}){
   // O total da lista de consultores não é uma fonte autorizada de NPS geral.
   if(r.total||r.excluidoImportacao===true)return;
   if(doc.tipo==='geral' && r.origem==='painel-unidade'){
-    const compacto=v=>normalizar(v).replace(/ /g,'');
-    const declaradas=participantes.filter(p=>ativoImportacaoPix(p)&&compacto(r.nome).includes(compacto(p.filial))).map(p=>p.filial);
+    const compacto=v=>normalizar(v).replace(/[^A-Z0-9]/g,'');
+    const declaradas=[...new Set([...catalogoFiliais,...participantes.filter(ativoImportacaoPix).map(p=>p.filial)])].filter(f=>compacto(r.nome).includes(compacto(f)));
     const unidades=[...new Map([...(manual?[manual]:(declaradas.length ? declaradas : filiais.length === 1 ? filiais : []))].map(f=>[normalizar(f),f])).values()];
     saida.push({...r,key,geral:true,filiais:unidades,filial:unidades.length===1?unidades[0]:unidades.join(' / '),vinculado:unidades.length>0});return;
   }
