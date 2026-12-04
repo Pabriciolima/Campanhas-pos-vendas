@@ -1,7 +1,7 @@
 import {cargoTipo,ativoImportacaoPix} from './pix-importacao-core.js?v=20261204-vinculo23';
 const informou=(r,c,f)=>r?.[f]??(r?.[c]!=null&&String(r[c]).trim()!=='');
 const assinatura=r=>JSON.stringify([r.metaNps,r.realizadoNps,informou(r,'metaNps','metaNpsInformada'),informou(r,'realizadoNps','realizadoNpsInformado')]);
-export function prepararNpsIndependentePix(linhas,participantes,registros,{competencia,semana,resolucoes={},exigirConferencia=true,agora=new Date().toISOString()}={}){
+export function prepararNpsIndependentePix(linhas,participantes,registros,{competencia,semana,resolucoes={},exigirConferencia=true,renovarEvidencia=false,agora=new Date().toISOString()}={}){
  if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(competencia)||competencia<'2026-11'||![1,2,3,4].includes(Number(semana)))throw Error('Selecione a competência e a semana do NPS.');
  if(!linhas?.length)throw Error('Nenhum NPS individual apto para salvar.');
  const lote=[],conflitos=[],evidencias={},vistos=new Set();let mantidos=0;
@@ -11,7 +11,7 @@ export function prepararNpsIndependentePix(linhas,participantes,registros,{compe
  const rs=registros.filter(r=>String(r.funcionarioId)===idPessoa&&r.competencia===competencia&&Number(r.semana)===Number(semana));if(rs.length>1)throw Error('Há apurações duplicadas para '+p.nome+'. Confira antes de salvar.');const anterior=rs[0],escolha=resolucoes[idPessoa];
  const tem=anterior&&informou(anterior,'metaNps','metaNpsInformada')&&informou(anterior,'realizadoNps','realizadoNpsInformado');
  const mudou=anterior&&((informou(anterior,'metaNps','metaNpsInformada')&&Number(anterior.metaNps)!==l.meta)||(informou(anterior,'realizadoNps','realizadoNpsInformado')&&Number(anterior.realizadoNps)!==l.realizado));
- if(tem&&!mudou){mantidos++;continue;}
+ if(tem&&!mudou&&!renovarEvidencia){mantidos++;continue;}
  if(mudou){const sig=assinatura(anterior);conflitos.push({id:idPessoa,nome:p.nome,filial:p.filial,anterior:{meta:anterior.metaNps,realizado:anterior.realizadoNps},novo:{meta:l.meta,realizado:l.realizado},assinatura:sig});if(escolha&&escolha.assinatura!==sig)throw Error('O NPS foi alterado após a conferência. Compare novamente.');if(exigirConferencia&&!['manter','importar'].includes(escolha?.acao))throw Error('Compare o NPS já salvo de '+p.nome+'.');if(escolha?.acao==='manter'){mantidos++;continue;}}
  const id=anterior?.id||`pix_imp_${competencia}_${semana}_${idPessoa}`,dados={...(anterior||{}),funcionarioId:p.id,nome:p.nome,cargo:p.cargo,filial:p.filial,dn:p.dn||'',competencia,semana:Number(semana),metaNps:l.meta,realizadoNps:l.realizado,metaNpsInformada:true,realizadoNpsInformado:true,criadoEm:anterior?.criadoEm||agora,atualizadoEm:agora};
  const fonte={competencia,semana:Number(semana),meta:l.meta,realizado:l.realizado,origem:'nps-independente',arquivos:l.arquivos||[l.arquivo].filter(Boolean),conferidaEm:agora};dados.importacaoSemanal={...(anterior?.importacaoSemanal||{}),nps:fonte};delete dados.id;delete dados.__versaoBanco;

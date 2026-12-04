@@ -1,4 +1,5 @@
-import {prepararNpsIndependentePix} from './pix-importacao-nps-independente.js?v=20261204-npssolo27';
+import {criarNpsGeralManualPix} from './pix-nps-manual-servico.js?v=20261204-npsmanual29';
+import {prepararNpsIndependentePix} from './pix-importacao-nps-independente.js?v=20261204-npsmanual29';
 import { instalarPreFechamentoPix } from "./pix-pre-fechamento-ui.js?v=20261204-01";
 import {criarPreferenciasImportacaoPix} from './pix-importacao-preferencias.js?v=20261204-vinculo23';
 import {criarEvidenciasImportacaoPix} from './pix-importacao-evidencias.js?v=20261204-multidias19';
@@ -54,7 +55,7 @@ import { escaparHtml as protegerHtml } from "./security/seguranca.js";
 import { firestore } from "./firebase-config.js";
 
 import { supabase } from "./supabase-config.js";
-import { criarNpsUnidadePix } from "./pix-nps-unidade.js?v=20261204-noturno26";
+import { criarNpsUnidadePix } from "./pix-nps-unidade.js?v=20261204-npsmanual29";
 import { mensagemNpsUnidade } from "./pix-nps-unidade-core.js?v=20261204-noturno26";
 
 import {
@@ -5672,7 +5673,7 @@ window.consultarNpsImportacaoPix = async (competencia,semana) => {
  if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(competencia)||![1,2,3,4].includes(Number(semana)))throw Error('Selecione a competência e a semana.');
  const {registros}=await carregarContextoImportacaoPix([{inicio:competencia+'-01'}]);
  return registros.filter(r=>Number(r.semana)===Number(semana)).map(r=>({
-  funcionarioId:r.funcionarioId,competencia:r.competencia,semana:r.semana,
+  funcionarioId:r.funcionarioId,filial:r.filial,competencia:r.competencia,semana:r.semana,
   metaNps:r.metaNps,realizadoNps:r.realizadoNps,
   metaNpsInformada:r.metaNpsInformada,realizadoNpsInformado:r.realizadoNpsInformado,
   osAbertaPercentual:r.osAbertaPercentual,osAbertaInformada:r.osAbertaInformada
@@ -5744,6 +5745,12 @@ window.excluirNomeApuracoesImportacaoPix=async dados=>{const p=await preferencia
 
 
 // NPS é um indicador independente; não preenche nem redistribui valores diários.
+
+let npsGeralManualPix;
+const obterNpsGeralManualPix=()=>npsGeralManualPix ||= criarNpsGeralManualPix({supabase,filiais:()=>FILIAIS_PIX.map(f=>f.unidade),bloqueado:()=>!!window.bloqueioLancamentos?.bloqueado||document.body.classList.contains('lancamentos-bloqueados'),atualizar:async()=>{await npsUnidadePix.carregar();renderTudoPix();}});
+window.consultarNpsGeralManualPix=(...args)=>obterNpsGeralManualPix().consultar(...args);
+window.salvarNpsGeralManualPix=(...args)=>obterNpsGeralManualPix().salvar(...args);
+
 window.conferirNpsIndependentePix=async(linhas,contexto)=>{
  const {participantes,registros}=await carregarContextoImportacaoPix([{inicio:contexto.competencia+'-01'}]);
  return prepararNpsIndependentePix(linhas,participantes,registros,{...contexto,exigirConferencia:false}).conflitos;

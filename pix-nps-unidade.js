@@ -128,7 +128,7 @@ export function criarNpsUnidadePix({ supabase, aoAtualizar, filiais, competencia
     if (!id || mes < '2026-11' || !filiais().includes(filial) || meta === null || (c.realizado.value.trim() !== '' && realizado === null)) {
       await alertar('Informe filial, competência e percentuais válidos entre -100 e 100.'); return;
     }
-    const dados = { tipo: 'pix_nps_filial', competencia: mes, filial, meta, realizado, semana: 4 };
+    const dados = { ...(registros.get(id)?.dados || {}), tipo: 'pix_nps_filial', competencia: mes, filial, meta, realizado, semana: 4 };
     const versaoAnterior = dialogo.dataset.versao;
     const agora = new Date().toISOString();
     salvando = true; const botoes = [...dialogo.querySelectorAll('button')]; botoes.forEach(b => b.disabled = true);
@@ -174,4 +174,3 @@ export function criarNpsUnidadePix({ supabase, aoAtualizar, filiais, competencia
   }
   return { avaliar, carregar, abrir, iniciar, atualizarResumo, vincularBotoes, blocoLancamento, preencherImportacao };
 }
-
