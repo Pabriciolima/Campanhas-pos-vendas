@@ -26,6 +26,11 @@ export function avaliarNpsUnidade(config, { carregado = true, erro = false } = {
   return { status: atingiu ? 'ATINGIDO' : 'NAO_ATINGIDO', atingiu, meta, realizado };
 }
 export function mensagemNpsUnidade(r) {
+  if(r.modalidade==='mensal-unidade'){
+    const fmt=n=>n==null?'pendente':n.toLocaleString('pt-BR',{maximumFractionDigits:2})+'%';
+    const unidades=(r.filiais||[]).map(f=>f.filial+': '+fmt(f.realizado)+' / meta '+fmt(f.meta)).join('; ');
+    return (r.atingiu?'NPS geral atingido. Bônus mensal de R$ 1.000 na S4.':r.status==='NAO_ATINGIDO'?'NPS geral abaixo da meta. Bônus mensal não liberado.':'NPS geral aguardando conferência. Bônus mensal ainda não liberado.')+' '+unidades+'. Este cargo não depende de NPS individual nem de cofrinho semanal.';
+  }
   if (r.status === 'ERRO') return 'Não foi possível conferir o NPS geral da filial. Cofrinho aguardando conferência.';
   if (r.status === 'CARREGANDO') return 'Conferindo o NPS geral da filial. Cofrinho aguardando.';
   if (r.status === 'PENDENTE') return 'NPS geral da filial pendente. O cofrinho aguarda a meta e o resultado da unidade.';
@@ -34,3 +39,4 @@ export function mensagemNpsUnidade(r) {
     ? `NPS geral da filial atingido: ${fmt(r.realizado)} / meta ${fmt(r.meta)}. A liberação também exige o NPS individual da semana 4.`
     : `Cofrinho NPS zerado para todos da filial: NPS geral ${fmt(r.realizado)} abaixo da meta ${fmt(r.meta)}.`;
 }
+

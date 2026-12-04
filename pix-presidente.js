@@ -53,8 +53,8 @@ import { escaparHtml as protegerHtml } from "./security/seguranca.js";
 import { firestore } from "./firebase-config.js";
 
 import { supabase } from "./supabase-config.js";
-import { criarNpsUnidadePix } from "./pix-nps-unidade.js?v=20261116-s4geral2";
-import { mensagemNpsUnidade } from "./pix-nps-unidade-core.js?v=20261022-vigencia-novembro";
+import { criarNpsUnidadePix } from "./pix-nps-unidade.js?v=20261204-npsgestor25";
+import { mensagemNpsUnidade } from "./pix-nps-unidade-core.js?v=20261204-npsgestor25";
 
 import {
   collection,
@@ -1363,6 +1363,18 @@ function cargoUsaNpsPix(cargo) {
   );
 }
 
+function cargoUsaNpsMensalUnidadePix(cargo) {
+  return ['SUPERVISOR DE ASSISTENCIA','SUPERVISOR POS-VENDAS','COORDENADOR','GERENTE'].includes(normalizarTextoPix(cargo));
+}
+function avaliarNpsMensalUnidadePix(lancamento) {
+  const nucleo=pixNucleoGestor(lancamento);
+  const unidades=[...new Set(nucleo?.filiais?.length?nucleo.filiais:[lancamento.filial||pixFuncionarioPorId(lancamento.funcionarioId)?.filial])].filter(Boolean);
+  const filiais=unidades.map(filial=>({filial,...npsUnidadePix.avaliar(filial,lancamento.competencia)}));
+  const atingiu=filiais.length>0&&filiais.every(f=>f.atingiu);
+  const status=atingiu?'ATINGIDO':filiais.some(f=>f.status==='ERRO')?'ERRO':filiais.some(f=>f.status==='CARREGANDO')?'CARREGANDO':!filiais.length||filiais.some(f=>!['ATINGIDO','NAO_ATINGIDO'].includes(f.status))?'PENDENTE':'NAO_ATINGIDO';
+  return {atingiu,status,meta:filiais.length===1?filiais[0].meta:null,realizado:filiais.length===1?filiais[0].realizado:null,modalidade:'mensal-unidade',filiais};
+}
+
 function cargoUsaOsPix(cargo) {
   // O.S. em aberto é exclusiva do Consultor Técnico, somente na S4.
   return normalizarTextoPix(cargo) === "CONSULTOR TECNICO";
@@ -1488,6 +1500,7 @@ function pendenciasCriticasPix(
   if (
     usaRegraPixDiaria(lancamento?.competencia) &&
     cargoUsaNpsPix(cargo) &&
+    !cargoUsaNpsMensalUnidadePix(cargo) &&
     (
       !campoPixRealmenteInformado(lancamento, "realizadoNps", "realizadoNpsInformado")
     )
@@ -1781,33 +1794,15 @@ function calcularPixIndividual(lancamento) {
       cargo
     );
 
-  const npsNucleo = pixNpsNucleo(lancamento);
-  const metaNps =
-    usaNps
-      ? pixNumero(
-          lancamento.metaNps
-        )
-      : 0;
-
-  const realizadoNps =
-    usaNps
-      ? pixNumero(
-          lancamento.realizadoNps
-        )
-      : 0;
-
-  const percentualNps =
-    metaNps > 0
-      ? realizadoNps / metaNps * 100
-      : 0;
-
-  const atingiuNps =
-    usaNps &&
-    (npsNucleo ? npsNucleo.atingiu : (metaNps > 0 && realizadoNps >= metaNps));
-
-  const npsInformado = npsNucleo
-    ? npsNucleo.informado
-    : campoPixRealmenteInformado(lancamento, "realizadoNps", "realizadoNpsInformado");
+  const npsMensalUnidade = regraDiaria && usaNps && cargoUsaNpsMensalUnidadePix(cargo);
+  const usaCofrinhoNps = regraDiaria && usaNps && !npsMensalUnidade;
+  const npsGeralMensal = npsMensalUnidade ? avaliarNpsMensalUnidadePix(lancamento) : null;
+  const npsNucleo = npsMensalUnidade ? null : pixNpsNucleo(lancamento);
+  const metaNps = usaNps ? pixNumero(npsGeralMensal ? npsGeralMensal.meta : lancamento.metaNps) : 0;
+  const realizadoNps = usaNps ? pixNumero(npsGeralMensal ? npsGeralMensal.realizado : lancamento.realizadoNps) : 0;
+  const percentualNps = metaNps>0?realizadoNps/metaNps*100:0;
+  const atingiuNps = usaNps && (npsGeralMensal ? npsGeralMensal.atingiu : npsNucleo ? npsNucleo.atingiu : metaNps>0&&realizadoNps>=metaNps);
+  const npsInformado = npsGeralMensal ? ['ATINGIDO','NAO_ATINGIDO'].includes(npsGeralMensal.status) : npsNucleo ? npsNucleo.informado : campoPixRealmenteInformado(lancamento,'realizadoNps','realizadoNpsInformado');
 
   /*
    * COFRINHO NPS — vigência novembro/2026+:
@@ -1818,7 +1813,7 @@ function calcularPixIndividual(lancamento) {
   const semanaNps = Number(lancamento.semana);
   const npsSemanalElegivel = atingiuNps && npsInformado;
   const valorNpsSemanal = pixNumero(politica.bonusNpsSemanal || 250);
-  const semanasNpsAtingidas = regraDiaria && usaNps
+  const semanasNpsAtingidas = usaCofrinhoNps
     ? estadoPix.lancamentos.filter(item =>
         (pixNucleoGestor(lancamento)
           ? pixChaveNucleo(item)?.split("|").slice(0,2).join("|") === pixChaveNucleo(lancamento)?.split("|").slice(0,2).join("|")
@@ -1835,30 +1830,32 @@ function calcularPixIndividual(lancamento) {
         return mapa;
       }, new Set())
     : new Set();
-  const saldoCofrinhoNps = regraDiaria && usaNps
+  const saldoCofrinhoNps = usaCofrinhoNps
     ? semanasNpsAtingidas.size * valorNpsSemanal
     : 0;
   // Condição adicional compartilhada. Nunca usa o NPS individual como NPS da filial.
   const exigeNpsUnidade = regraDiaria && usaNps && semanaNps === 4;
-  const npsUnidade = regraDiaria && usaNps
+  const npsUnidade = npsGeralMensal || (regraDiaria && usaNps
     ? (npsNucleo
       ? { atingiu: npsNucleo.atingiu,
           status: "NUCLEO", meta:npsNucleo.meta,realizado:npsNucleo.realizado }
       : npsUnidadePix.avaliar(lancamento.filial || funcionario?.filial, lancamento.competencia))
-    : { status: "NAO_APLICAVEL", atingiu: true, meta: null, realizado: null };
-  const bonusNps = regraDiaria
+    : { status: "NAO_APLICAVEL", atingiu: true, meta: null, realizado: null });
+  const bonusNps = npsMensalUnidade
+    ? (semanaNps===4 && npsUnidade.atingiu ? pixNumero(politica.bonusNps) : 0)
+    : regraDiaria
     ? (usaNps && semanaNps === 4 && npsSemanalElegivel && npsUnidade.atingiu
         ? saldoCofrinhoNps + valorNpsSemanal
         : 0)
     : (npsSemanalElegivel && dadosCriticosCompletos && semanaNps === 4
         ? politica.bonusNps
         : 0);
-  const npsCofrinhoStatus = !regraDiaria || !usaNps
+  const npsCofrinhoStatus = !usaCofrinhoNps
     ? ""
     : semanaNps === 4
       ? (!npsUnidade.atingiu ? (npsUnidade.status === "NAO_ATINGIDO" ? "BLOQUEADO PELA FILIAL" : "AGUARDANDO NPS DA FILIAL") : npsSemanalElegivel ? "LIBERADO" : npsInformado ? "NÃO LIBERADO" : "AGUARDANDO SEMANA 4")
       : "ACUMULANDO";
-  const npsCofrinhoPotencial = regraDiaria && usaNps
+  const npsCofrinhoPotencial = usaCofrinhoNps
     ? saldoCofrinhoNps + (semanaNps < 4 && npsSemanalElegivel && !semanasNpsAtingidas.has(semanaNps) ? valorNpsSemanal : 0)
     : 0;
 
@@ -1929,10 +1926,11 @@ function calcularPixIndividual(lancamento) {
     if (diasPendentesPix > 0) partes.push(`${diasPendentesPix} dia(s) ainda sem lançamento`);
     if (apuracaoDiaria.deficitFinal > 0) partes.push(`déficit acumulado: ${pixMoeda(apuracaoDiaria.deficitFinal)}`);
     if (bonusFaixa > 0) partes.push(`bônus de ${politica.metrica === "margem" ? "margem" : "ticket médio"} conquistado`);
-    if (regraDiaria && usaNps && semanaNps < 4 && npsSemanalElegivel) partes.push("NPS atingido: R$ 250,00 reservado no cofrinho, pagamento condicionado ao NPS individual da semana 4 e ao NPS geral da filial");
-    if (regraDiaria && usaNps && semanaNps === 4 && !npsSemanalElegivel) partes.push("NPS do mês não liberado: semana 4 não atingiu a meta ou está pendente");
+    if (usaCofrinhoNps && semanaNps < 4 && npsSemanalElegivel) partes.push("NPS atingido: R$ 250,00 reservado no cofrinho, pagamento condicionado ao NPS individual da semana 4 e ao NPS geral da filial");
+    if (usaCofrinhoNps && semanaNps === 4 && !npsSemanalElegivel) partes.push("NPS do mês não liberado: semana 4 não atingiu a meta ou está pendente");
     if (exigeNpsUnidade) partes.push(mensagemNpsUnidade(npsUnidade));
-    if (bonusNps > 0) partes.push(`cofrinho NPS liberado na semana 4: ${pixMoeda(bonusNps)}`);
+    if (bonusNps > 0) partes.push(`${npsMensalUnidade ? "NPS mensal pelo geral da unidade/núcleo" : "cofrinho NPS liberado na semana 4"}: ${pixMoeda(bonusNps)}`);
+    if (npsMensalUnidade && semanaNps < 4) partes.push("NPS deste cargo é mensal: R$ 1.000 na S4, condicionado ao geral da unidade/núcleo, sem cofrinho semanal");
     if (bonusFinal <= 0 && diasPremiadosPix > 0 && aplicaPenalidade) partes.push("bonificação impactada pela penalidade de O.S.");
     if (bonusFinal > 0) partes.push("colaborador habilitado com bonificação calculada pelos indicadores alcançados");
     else if (diasPremiadosPix === 0 && bonusFaixa === 0 && bonusNps === 0) partes.push("nenhum componente de bonificação conquistado até o momento");
@@ -2022,6 +2020,7 @@ function calcularPixIndividual(lancamento) {
     atingiuNps,
     bonusNps,
     exigeNpsUnidade,
+    npsMensalUnidade,
     npsUnidade,
     saldoCofrinhoNps,
     npsCofrinhoPotencial,
@@ -2618,7 +2617,7 @@ function indicadorPixTexto(resultado) {
         !cargoSemNpsEOsPix(
           resultado.cargo
         )
-          ? `
+          ? resultado.npsMensalUnidade ? `<span><b>NPS mensal da unidade/núcleo:</b> ${resultado.atingiuNps ? 'Atingido' : 'Aguardando ou abaixo da meta'} · bônus integral na S4, sem cofrinho individual.</span>` : `
             <span>
               NPS:
               <b>
@@ -3286,7 +3285,7 @@ function renderCofrinhoNpsPix() {
   const competencia = normalizarCompetenciaPix(document.querySelector("#pixLancamentoCompetencia")?.value || pixMesAtual());
   const funcionarioId = document.querySelector("#pixLancamentoFuncionario")?.value;
   const funcionario = pixFuncionarioPorId(funcionarioId);
-  if (!usaRegraPixDiaria(competencia) || !funcionario || !cargoUsaNpsPix(funcionario.cargo)) {
+  if (!usaRegraPixDiaria(competencia) || !funcionario || (!cargoUsaNpsPix(funcionario.cargo) || cargoUsaNpsMensalUnidadePix(funcionario.cargo))) {
     area.hidden = true;
     return;
   }
@@ -3479,8 +3478,8 @@ function renderPoliticasPix() {
             </section>
             ${grupo.nps ? `
               <section class="pix-policy-nps">
-                <h4>★ ${novaRegra ? "COFRINHO NPS" : "NPS HISTÓRICO"}</h4>
-                <p>${novaRegra ? "R$ 250 por semana atingida · até R$ 1.000 na competência. Consulte as condições conjuntas abaixo." : `Meta: ${politica.objetivoNps} · Bônus: ${pixMoeda(politica.bonusNps)}. Apuração mensal na semana 4, conforme a competência.`}</p>
+                <h4>★ ${novaRegra ? (grupo.cargos.some(cargoUsaNpsMensalUnidadePix) ? "NPS MENSAL DA UNIDADE" : "COFRINHO NPS") : "NPS HISTÓRICO"}</h4>
+                <p>${novaRegra ? (grupo.cargos.some(cargoUsaNpsMensalUnidadePix) ? "R$ 1.000 na Semana 4 se o NPS geral da unidade/núcleo atingir a meta. Não exige NPS individual nem acúmulo semanal." : "R$ 250 por semana atingida · até R$ 1.000 na competência. Consulte as condições conjuntas abaixo.") : `Meta: ${politica.objetivoNps} · Bônus: ${pixMoeda(politica.bonusNps)}. Apuração mensal na semana 4, conforme a competência.`}</p>
               </section>` : ""}
             ${!grupo.nps ? '<section class="pix-policy-nps"><h4>NPS</h4><p>Este cargo não possui bônus de NPS.</p></section>' : ""}
             ${grupo.dynamo ? `
@@ -3504,13 +3503,14 @@ function renderPoliticasPix() {
         <span><b>Meta semanal e faixas:</b> abaixo de 100% da meta acumulada, base e ticket/margem são R$ 0. Ao atingir a semana, aplica-se a maior faixa do cargo, sem somar faixas anteriores.</span>
         <span><b>Base diária:</b> meta semanal dividida pelos dias selecionados. Semana e todos os dias atingidos: base integral; semana atingida e algum dia não cumprido: metade da base.</span>
         <span><b>Calendário:</b> gordura ou déficit segue para os próximos dias e semanas da mesma competência. Datas não se repetem para o colaborador; domingos não podem ser selecionados.</span>
-        <span><b>O.S. na semana 4:</b> todos os cargos informam o percentual. Acima de 28%, desconto de 50% sobre o subtotal da semana, incluindo o NPS liberado.</span>
+        <span><b>O.S. na semana 4:</b> somente Consultor Técnico informa o percentual. Acima de 28%, desconto de 50% sobre o subtotal da semana, incluindo o NPS liberado.</span>
 </div></section>` : `<p class="pix-policy-legacy-period">Regulamento histórico da competência selecionada, até outubro de 2026, inclusive. Regras e penalidades detalhadas abaixo de cada cargo. O modelo diário e o cofrinho semanal começam em novembro/2026.</p>`}
     ${novaRegra ? `
     <section class="pix-policy-general pix-policy-nps-geral">
       <h3>🏦 COFRINHO NPS — INDIVIDUAL + FILIAL</h3>
       <div>
-        <span><b>Reserva individual:</b> cada semana com NPS individual atingindo a meta informada para a filial e competência reserva R$ 250; máximo de R$ 1.000. Somente cargos com NPS participam.</span>
+        <span><b>Gestão e cargos consolidados:</b> Supervisor de Assistência, Supervisor Pós-vendas, Coordenador e Gerente recebem R$ 1.000 na S4 pelo NPS geral da unidade ou núcleo, sem NPS individual ou cofrinho. No núcleo, todas as filiais devem atingir suas metas.</span>
+        <span><b>Reserva individual:</b> cada semana com NPS individual atingindo a meta informada para a filial e competência reserva R$ 250; máximo de R$ 1.000. Aplica-se ao Consultor Técnico; os cargos consolidados seguem o NPS mensal da unidade.</span>
         <span><b>Liberação na semana 4:</b> exige a meta individual da própria semana 4 e a meta geral cadastrada para a filial na competência. O NPS é independente da meta de faturamento.</span>
         <span><b>Filial abaixo da meta:</b> zera o cofrinho NPS de todos os elegíveis daquela unidade. Resultado geral não informado: fica aguardando, sem liberação. Base e ticket/margem mantêm suas próprias regras.</span>
         <span><b>Lançamento único:</b> na semana 4, abaixo do NPS individual, cadastre o resultado oficial consolidado da filial uma vez por competência. Ele vale para todos da unidade; não é a média dos NPS individuais.</span>
@@ -4291,6 +4291,7 @@ function renderCamposLancamentoPix(dados = {}) {
     ${
       (usaRegraPixDiaria(competenciaLancamento) || semana === 4) &&
       politica.bonusNps > 0 &&
+      !(usaRegraPixDiaria(competenciaLancamento) && cargoUsaNpsMensalUnidadePix(funcionario?.cargo || dados.cargo)) &&
       cargoUsaNpsPix(
         funcionario?.cargo ||
         dados.cargo
@@ -4323,8 +4324,9 @@ function renderCamposLancamentoPix(dados = {}) {
         : ""
     }
 
+    ${usaRegraPixDiaria(competenciaLancamento) && cargoUsaNpsMensalUnidadePix(funcionario?.cargo || dados.cargo) ? '<section class="pix-nps-unidade-compartilhado"><h3>NPS mensal · R$ 1.000 na S4</h3><p>Este cargo utiliza somente o NPS geral da unidade ou núcleo. Não exige lançamento individual nem reservas nas semanas anteriores.</p></section>' : ''}
     ${usaRegraPixDiaria(competenciaLancamento) && semana === 4
-      ? npsUnidadePix.blocoLancamento(funcionario.filial || dados.filial, competenciaLancamento)
+      ? (nucleoAtivo && cargoUsaNpsMensalUnidadePix(funcionario?.cargo || dados.cargo) ? nucleoGerente.filiais : [funcionario.filial || dados.filial]).map(f=>npsUnidadePix.blocoLancamento(f,competenciaLancamento)).join('')
       : ""}
 
     ${
@@ -4467,7 +4469,7 @@ function coletarLancamentoPix() {
     (usaRegraPixDiaria($("#pixLancamentoCompetencia")?.value) || semana === 4) &&
     cargoUsaNpsPix(
       funcionario.cargo
-    );
+    ) && !(usaRegraPixDiaria($("#pixLancamentoCompetencia")?.value) && cargoUsaNpsMensalUnidadePix(funcionario.cargo));
 
   const usaOs =
     semana === 4 &&
@@ -5736,4 +5738,5 @@ window.salvarVinculoImportacaoPix=async(p,alias)=>refletirPreferenciaImportacaoP
 window.inativarParticipanteImportacaoPix=async (p,alias)=>refletirPreferenciaImportacaoPix(await preferenciasImportacaoPix.inativar(p,alias));
 
 window.excluirNomeApuracoesImportacaoPix=async dados=>{const p=await preferenciasImportacaoPix.excluirNome(dados);return {...refletirPreferenciaImportacaoPix(p),exclusaoNomeId:p.id};};
+
 
