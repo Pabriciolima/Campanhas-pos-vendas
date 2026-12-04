@@ -1,3 +1,4 @@
+import {criarLoadingImportacaoPix} from './pix-importacao-loading.js?v=20261204-loading22';
 import {atualizarInativosRevisaoPix,linhaRevisaoExcluidaPix,removerLinhaRevisaoPix} from './pix-importacao-revisao-core.js?v=20261204-nomes21';
 import {aplicarOsImportacaoPix,preencherOsSalvaPix,chaveOsImportacaoPix,usaOsImportacaoPix} from './pix-importacao-os-core.js?v=20261204-nomes21';
 import {lerPdfVisualPix,extrairTextoOuVisualPix} from './pix-importacao-pdf-visual.js?v=20261203-preferencias13';
@@ -57,8 +58,11 @@ async function atualizarAvisoNpsSemanaPix(){
  }
 }
 
-function status(texto,erro=false){const el=$('#pin-status');el.textContent=texto;el.classList.toggle('pin-error',erro);}
+let loadingImportacaoPix;
+function sincronizarLoadingPix(mensagem){const el=$('#pin-status');if(!el)return;loadingImportacaoPix ||= criarLoadingImportacaoPix(el);loadingImportacaoPix.atualizar({ocupado,fase,mensagem:mensagem||el.textContent,erro:el.classList.contains('pin-error')});}
+function status(texto,erro=false){const el=$('#pin-status');el.textContent=texto;el.classList.toggle('pin-error',erro);sincronizarLoadingPix();}
 function atualizarAcoes(){
+ sincronizarLoadingPix();
  const pronto=aptos().length>0;const osPendente=aptos().some(r=>r.osErroImportacao);
  $('#pin-confirmar').setAttribute('aria-busy',String(ocupado&&fase==='gravacao'));
  $('#pin-confirmar').textContent=ocupado&&fase==='conferencia'?'Conferindo registros…':ocupado&&fase==='gravacao'?'Importando lançamentos…':salvo?'Importação concluída':`Confirmar importação${pronto?' · '+aptos().length:''}`;
@@ -213,9 +217,9 @@ async function importarNps(files,geral=false){
  if(geral&&!filiaisDestinoNpsGeral(npsLidos,$('#pin-nps-filial').value).length){statusLeitura.textContent='Escolha a filial ou vincule o NPS individual antes de enviar o painel geral.';return;}
  if(files.length>12){status('Selecione até 12 imagens por vez.',true);return;}
  miniaturasPix().selecionar(files,geral?'geral':'nps');
- ocupado=true;fase='leitura-nps';const token=geracao;atualizarAcoes();$('#pin-conferido').checked=false;$('#pin-nps-conferido').checked=false;
+ $('#pin-status').classList.remove('pin-error');ocupado=true;fase='leitura-nps';const token=geracao;atualizarAcoes();$('#pin-conferido').checked=false;$('#pin-nps-conferido').checked=false;
  try{
-  const novos=[];for(const file of files){const d=await (geral?lerImagemNpsGeral(file,resultado.periodo.inicio.slice(0,7),4,t=>{if(token===geracao)statusLeitura.textContent=t;}):lerImagemNps(file,resultado.periodo.inicio.slice(0,7),t=>{if(token===geracao)statusLeitura.textContent=t;}));if(token!==geracao)return;novos.push(d);miniaturasPix().atualizar(file.name,geral?'geral':'nps',{estado:'pronto',tipo:geral?'NPS geral · S4':'NPS dos consultores'});}
+  const novos=[];for(const file of files){const d=await (geral?lerImagemNpsGeral(file,resultado.periodo.inicio.slice(0,7),4,t=>{if(token===geracao){statusLeitura.textContent=t;sincronizarLoadingPix(t);}}):lerImagemNps(file,resultado.periodo.inicio.slice(0,7),t=>{if(token===geracao){statusLeitura.textContent=t;sincronizarLoadingPix(t);}}));if(token!==geracao)return;novos.push(d);miniaturasPix().atualizar(file.name,geral?'geral':'nps',{estado:'pronto',tipo:geral?'NPS geral · S4':'NPS dos consultores'});}
   arquivosImportacao.push(...files.filter(f=>!arquivosImportacao.some(a=>a.name===f.name)));
   npsDocs.push(...novos);recalcular();statusLeitura.textContent=geral?'Leitura concluída. Confira os nomes e os percentuais; corrija qualquer valor antes de confirmar.':`Leitura concluída. NPS destinado à Semana ${$('#pin-semana').value} da campanha ${($('#pin-data').value||resultado.periodo.inicio).slice(0,7)}. O mês do print é apenas a origem das colunas. Confira os nomes e os percentuais antes de confirmar.`;
  }catch(e){if(token===geracao){files.forEach(f=>miniaturasPix().atualizar(f.name,geral?'geral':'nps',{estado:'erro'}));statusLeitura.textContent=e.message;}}finally{if(token===geracao){ocupado=false;fase='';atualizarAcoes();}}
