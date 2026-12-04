@@ -1,4 +1,4 @@
-import {instalarNpsManualPix} from './pix-nps-manual-ui.js?v=20261204-npsmanual29';
+import {instalarNpsManualPix} from './pix-nps-manual-ui.js?v=20261204-competencia30';
 import {escolherNpsIndependentePix} from './pix-importacao-nps-independente.js?v=20261204-npssolo27';
 import {explicarErroImportacaoPix,renderizarErroImportacaoPix} from './pix-importacao-erros.js?v=20261204-erro24';
 import {criarLoadingImportacaoPix} from './pix-importacao-loading.js?v=20261204-loading22';
