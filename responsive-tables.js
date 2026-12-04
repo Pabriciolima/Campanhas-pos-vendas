@@ -25,13 +25,14 @@
    });
    if(!configured.has(wrap)){
     configured.add(wrap);wrap.classList.add('responsive-data-wrap');
-    wrap.setAttribute('tabindex','0');wrap.setAttribute('aria-label','Dados de lançamentos ou apuração. Na visualização tabela, use as setas para rolar.');
+    wrap.setAttribute('tabindex','0');wrap.setAttribute('aria-label',wrap.closest('#pix-lancamentos,#pix-apuracao')?'Lançamentos e apuração: identificação, indicadores, bonificações, status e ações.':'Dados de lançamentos ou apuração. Na visualização tabela, use as setas para rolar.');
     const controls=document.createElement('div');controls.className='responsive-data-controls';
     controls.setAttribute('role','group');controls.setAttribute('aria-label','Visualização dos dados');
     controls.innerHTML='<span>Visualização</span><button type="button" data-table-mode="table">Tabela</button><button type="button" data-table-mode="cards">Cartões</button>';
     wrap.before(controls);
     const apply=()=>{
-     const mode=wrap.dataset.preferredMode||(media.matches?'cards':'table');wrap.dataset.responsiveMode=mode;
+     const pix=!!wrap.closest('#pix-lancamentos,#pix-apuracao');
+     const mode=wrap.dataset.preferredMode||(pix?'table':media.matches?'cards':'table');wrap.dataset.responsiveMode=mode;
      controls.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.tableMode===mode)));
      requestAnimationFrame(()=>syncSticky(wrap));
     };
