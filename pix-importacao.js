@@ -1,3 +1,4 @@
+import {explicarErroImportacaoPix,renderizarErroImportacaoPix} from './pix-importacao-erros.js?v=20261204-erro24';
 import {criarLoadingImportacaoPix} from './pix-importacao-loading.js?v=20261204-loading22';
 import {atualizarInativosRevisaoPix,linhaRevisaoExcluidaPix,removerLinhaRevisaoPix} from './pix-importacao-revisao-core.js?v=20261204-nomes21';
 import {aplicarOsImportacaoPix,preencherOsSalvaPix,chaveOsImportacaoPix,usaOsImportacaoPix} from './pix-importacao-os-core.js?v=20261204-nomes21';
@@ -60,7 +61,7 @@ async function atualizarAvisoNpsSemanaPix(){
 
 let loadingImportacaoPix;
 function sincronizarLoadingPix(mensagem){const el=$('#pin-status');if(!el)return;loadingImportacaoPix ||= criarLoadingImportacaoPix(el);loadingImportacaoPix.atualizar({ocupado,fase,mensagem:mensagem||el.textContent,erro:el.classList.contains('pin-error')});}
-function status(texto,erro=false){const el=$('#pin-status');el.textContent=texto;el.classList.toggle('pin-error',erro);sincronizarLoadingPix();}
+function status(texto,erro=false){const el=$('#pin-status');if(erro)renderizarErroImportacaoPix(el,texto,{competencia:$('#pin-data')?.value.slice(0,7),semana:$('#pin-semana')?.value});else{el.textContent=texto;el.classList.remove('pin-error');el.setAttribute('role','status');el.setAttribute('aria-live','polite');}sincronizarLoadingPix();}
 function atualizarAcoes(){
  sincronizarLoadingPix();
  const pronto=aptos().length>0;const osPendente=aptos().some(r=>r.osErroImportacao);
@@ -192,8 +193,9 @@ async function confirmar(){
   r=await window.confirmarImportacaoPix(linhas,semana,{resolucoes,exigirConferencia:true,arquivos:arquivosImportacao});
   salvo=true;painelMiniaturas?.limpar();arquivosImportacao=[];npsDocs.forEach(d=>{if(d.preview)URL.revokeObjectURL(d.preview);});npsDocs=[];$('#pin-arquivos').value='';$('#pin-nps-arquivos').value='';$('#pin-nps-geral-arquivos').value='';
  }catch(e){
-  const mensagem=e.message||'Não foi possível confirmar a importação. A lista foi mantida para revisão.';
-  status(mensagem,true);
+  const detalhe=explicarErroImportacaoPix(e,{competencia,semana});
+  const mensagem=detalhe.ocorreu+'\n\nComo corrigir:\n'+detalhe.passos.map((p,i)=>(i+1)+'. '+p).join('\n');
+  status(e,true);
   await informeImportacao(mensagem,{tipo:'error',titulo:'Não foi possível concluir a importação'});
   return;
  }finally{ocupado=false;fase='';atualizarAcoes();}

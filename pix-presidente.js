@@ -1,6 +1,6 @@
 import {criarPreferenciasImportacaoPix} from './pix-importacao-preferencias.js?v=20261204-vinculo23';
 import {criarEvidenciasImportacaoPix} from './pix-importacao-evidencias.js?v=20261204-multidias19';
-import {criarConfirmadorPix,localizarConflitosPix} from './pix-importacao-lote.js?v=20261204-nomes21';
+import {criarConfirmadorPix,localizarConflitosPix} from './pix-importacao-lote.js?v=20261204-erro24';
 import {aplicarStatusAuditoriaPix,registrarAuditoriaStatusPix} from './pix-auditoria-status.js?v=20261103-audit10';
 import {auditarPix} from "./pix-auditoria-core.js?v=20261103";
 import {instalarConferenciaPixFonte,coletarConferenciaPixFonte,preencherConferenciaPixFonte,renderizarPainelAuditoriaPix} from "./pix-auditoria-fonte.js?v=20261104-hide-panel1";

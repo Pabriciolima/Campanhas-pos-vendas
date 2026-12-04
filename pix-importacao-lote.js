@@ -38,7 +38,7 @@ function prepararDiaPix(linhas,semana,participantes,registros,{atualizar=false,r
   const dias=previa.dias;
   if(anterior){
    const conhecidos=Object.values(dias).reduce((s,d)=>s+Number(d.realizado||0),0);
-   if((!Object.keys(dias).length&&(Number(anterior.realizadoSemanal)||Number(anterior.metaSemanal)))||Math.abs(conhecidos-Number(anterior.realizadoSemanal??conhecidos))>.02)throw Error(`${p.nome} tem um registro antigo sem detalhamento diário consistente. Complete as datas existentes antes de importar.`);
+   if((!Object.keys(dias).length&&(Number(anterior.realizadoSemanal)||Number(anterior.metaSemanal)))||Math.abs(conhecidos-Number(anterior.realizadoSemanal??conhecidos))>.02)throw Object.assign(Error(`${p.nome} tem um registro antigo sem detalhamento diário consistente. Complete as datas existentes antes de importar.`),{code:'PIX_DIARIO_INCONSISTENTE',colaborador:p.nome,competencia,semana:Number(semana)});
   }
   // Preserva indicadores legados na data de origem quando ela é conhecida.
   for(const grupo of ['financeiro','nps']){
