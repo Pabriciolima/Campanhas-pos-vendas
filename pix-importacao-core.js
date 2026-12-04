@@ -76,7 +76,7 @@ export function candidatosNomeImportacaoPix(linha,participantes){
  if(nome.split(' ').length<3)return {candidatos:[],variacao:false};
  return {candidatos:participantes.filter(p=>cargoTipo(p.cargo)===linha.tipo&&palavras(p.nome)===palavras(nome)),variacao:true};
 }
-export function consolidar(documentos, participantes, nucleos=[], vinculos={}, excluidos=new Set()) {
+function consolidarPeriodoPix(documentos, participantes, nucleos=[], vinculos={}, excluidos=new Set()) {
  const periodos=new Set(documentos.map(d=>d.inicio+'|'+d.fim));if(periodos.size>1)throw Error('Importe documentos do mesmo período. Os arquivos atuais têm datas diferentes.');
  const ativos=participantes.filter(p=>p.ativo!==false&&p.ativo!=='false');const individuais=[],semMovimento=[],pendencias=[],ignorados=[],vistos=new Set();
  documentos.forEach((doc,di)=>doc.linhas.forEach((r,ri)=>{
@@ -116,3 +116,20 @@ export function consolidar(documentos, participantes, nucleos=[], vinculos={}, e
 }
 
 
+
+
+// Consolida cada data isoladamente, inclusive supervisores e núcleos.
+export function consolidar(documentos,participantes,nucleos,vinculos={},excluidos=new Set()){
+ const grupos=new Map();documentos.forEach((doc,index)=>{const key=doc.inicio+'|'+doc.fim;if(!grupos.has(key))grupos.set(key,[]);grupos.get(key).push({doc,index});});
+ if(grupos.size<=1)return consolidarPeriodoPix(documentos,participantes,nucleos,vinculos,excluidos);
+ if(documentos.some(d=>d.inicio!==d.fim))throw Error('Documentos com datas diferentes devem representar uma única data cada.');
+ if(new Set(documentos.map(d=>d.inicio.slice(0,7))).size>1)throw Error('Importe dias da mesma competência e semana da campanha.');
+ const resultado={linhas:[],pendencias:[],ignorados:[],periodo:null,datas:[]};
+ for(const grupo of [...grupos.values()].sort((a,b)=>a[0].doc.inicio.localeCompare(b[0].doc.inicio))){
+  const links={};grupo.forEach(({index},di)=>{for(const [key,value]of Object.entries(vinculos))if(key.startsWith(index+':'))links[di+key.slice(key.indexOf(':'))]=value;});
+  const r=consolidarPeriodoPix(grupo.map(g=>g.doc),participantes,nucleos,links,excluidos);
+  const corrigir=l=>({...l,...(l.key?{key:grupo[Number(l.key.split(':')[0])].index+':'+l.key.split(':')[1]}:{})});
+  resultado.linhas.push(...r.linhas.map(corrigir));resultado.pendencias.push(...r.pendencias.map(corrigir));resultado.ignorados.push(...r.ignorados.map(corrigir));resultado.datas.push(r.periodo.inicio);
+ }
+ resultado.periodo={inicio:resultado.datas[0],fim:resultado.datas[resultado.datas.length-1]};return resultado;
+}

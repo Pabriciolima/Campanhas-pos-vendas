@@ -8,7 +8,7 @@ export function criarEvidenciasImportacaoPix(client,{compactar=compactarArquivoP
  async preparar(lote,planos,{arquivos=[]}={}){
   const cache=new Map();
   async function guardar(desc){const key=desc.nome+'|'+(desc.pagina||1);if(cache.has(key))return cache.get(key);const tarefa=(async()=>{const file=arquivos.find(f=>f.name===desc.nome);if(!file)throw Error('Arquivo de evidência não encontrado: '+desc.nome);const blob=await compactar(file,desc.pagina||1),hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await blob.arrayBuffer())),n=>n.toString(16).padStart(2,'0')).join(''),caminho=`${PREFIXO_PIX}/${hash}.jpg`;const {error}=await bucket.upload(caminho,blob,{contentType:'image/jpeg',upsert:false});if(error&&!['409','Duplicate'].includes(String(error.statusCode))&&!/already exists|duplicate/i.test(error.message||''))throw error;return {caminho,nomeOriginal:desc.nome,pagina:desc.pagina||1,tipo:desc.tipo||'pdf'};})();cache.set(key,tarefa);return tarefa;}
-  for(const r of lote){const p=planos[r.id],ant=r.dados.evidenciasImportacao||{};const refs={diarias:{...ant.diarias},semanais:{...ant.semanais}};for(const [campo,ds] of Object.entries(p)){if(campo==='data'||ds===null)continue;const anexos=await Promise.all(ds.map(guardar));if(campo==='diario')refs.diarias[p.data]=anexos;else refs.semanais[campo]=anexos;}r.dados.evidenciasImportacao=refs;}
+  for(const r of lote){const ant=r.dados.evidenciasImportacao||{};const refs={diarias:{...ant.diarias},semanais:{...ant.semanais}};for(const p of (Array.isArray(planos[r.id])?planos[r.id]:[planos[r.id]]))for(const [campo,ds] of Object.entries(p)){if(campo==='data'||ds===null)continue;const anexos=await Promise.all(ds.map(guardar));if(campo==='diario')refs.diarias[p.data]=anexos;else refs.semanais[campo]=anexos;}r.dados.evidenciasImportacao=refs;}
   return lote;
  },
  async limpar(){
@@ -27,3 +27,4 @@ async function compactarArquivoPix(file,pagina){
  else{fonte=await createImageBitmap(file);destruir=()=>fonte.close();}
  try{const ratio=Math.min(1,1800/Math.max(fonte.width,fonte.height)),c=document.createElement('canvas');c.width=Math.round(fonte.width*ratio);c.height=Math.round(fonte.height*ratio);const ctx=c.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);ctx.drawImage(fonte,0,0,c.width,c.height);return await new Promise((resolve,reject)=>c.toBlob(b=>b?resolve(b):reject(Error('Falha ao compactar evidência.')),'image/jpeg',.82));}finally{await destruir();}
 }
+

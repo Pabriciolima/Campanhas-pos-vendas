@@ -1,4 +1,4 @@
-import {cargoTipo} from './pix-importacao-core.js?v=20261203-os14';
+import {cargoTipo} from './pix-importacao-core.js?v=20261204-multidias19';
 export function percentualOsImportacaoPix(v){if(v===null||v===undefined||String(v).trim()==='')return null;const t=String(v).trim().replace(',','.');if(!/^\d+(?:\.\d{1,2})?$/.test(t))return null;const n=Number(t);return Number.isFinite(n)&&n>=0&&n<=100?n:null;}
 export const usaOsImportacaoPix=(l,semana)=>Number(semana)===4&&cargoTipo(l.cargo)==='tecnico'&&l.origem==='Individual';
 export const chaveOsImportacaoPix=(l,semana)=>`${String(l.dataImportacao||l.inicio||'').slice(0,7)}|${Number(semana)}|${l.funcionarioId}`;

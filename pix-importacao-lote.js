@@ -1,10 +1,10 @@
-import {normalizar,centavos,cargoTipo} from './pix-importacao-core.js?v=20261125-coordenador1';
+import {normalizar,centavos,cargoTipo} from './pix-importacao-core.js?v=20261204-multidias19';
 import {dataImportacaoPix,diasSalvosPix,preverImportacaoDiariaPix} from './pix-importacao-diaria-core.js?v=20261204-data18';
 const informado=(r,c,f)=>r?.[f]??Boolean(r&&r[c]!=null&&String(r[c]).trim()!=='');
 export function assinaturaRegistroPix(r){const ord=v=>Array.isArray(v)?v.map(ord):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,ord(v[k])])):v;return JSON.stringify(ord(r));}
 function encontrar(l,semana,registros){return registros.filter(r=>r.competencia===dataImportacaoPix(l).slice(0,7)&&Number(r.semana)===Number(semana)&&(String(r.funcionarioId)===String(l.funcionarioId)||(l.nucleoFiliais?.length&&normalizar(r.nome)===normalizar(l.nome))));}
-export function localizarConflitosPix(linhas,semana,registros){return linhas.flatMap(l=>{const rs=encontrar(l,semana,registros);if(rs.length>1)throw Error(`Há lançamentos duplicados para ${l.nome}. Revise antes de importar.`);if(!rs.length)return [];const previa=preverImportacaoDiariaPix(l,rs[0]);return previa.conflitoDia||previa.conflitosSemanais.length?[{chave:String(l.funcionarioId),salvo:rs[0],importacao:l,assinatura:assinaturaRegistroPix(rs[0]),semana:Number(semana),competencia:dataImportacaoPix(l).slice(0,7),previa}]:[];});}
-export function prepararLotePix(linhas,semana,participantes,registros,{atualizar=false,resolucoes={},exigirConferencia=false,agora=new Date().toISOString()}={}){
+export function localizarConflitosPix(linhas,semana,registros){return linhas.flatMap(l=>{const rs=encontrar(l,semana,registros);if(rs.length>1)throw Error(`Há lançamentos duplicados para ${l.nome}. Revise antes de importar.`);if(!rs.length)return [];const previa=preverImportacaoDiariaPix(l,rs[0]);return previa.conflitoDia||previa.conflitosSemanais.length?[{chave:new Set(linhas.map(dataImportacaoPix)).size>1?String(l.funcionarioId)+'|'+dataImportacaoPix(l):String(l.funcionarioId),salvo:rs[0],importacao:l,assinatura:assinaturaRegistroPix(rs[0]),semana:Number(semana),competencia:dataImportacaoPix(l).slice(0,7),previa}]:[];});}
+function prepararDiaPix(linhas,semana,participantes,registros,{atualizar=false,resolucoes={},exigirConferencia=false,agora=new Date().toISOString()}={}){
  if(![1,2,3,4].includes(Number(semana)))throw Error('Selecione a semana da campanha.');
  if(!linhas?.length)throw Error('Não há colaboradores aptos para importar.');
  if(new Set(linhas.map(l=>dataImportacaoPix(l))).size!==1)throw Error('Escolha uma única data de importação para o lote.');
@@ -87,6 +87,21 @@ export function prepararLotePix(linhas,semana,participantes,registros,{atualizar
   if(anterior)atualizados++;else novos++;
  }
  return {lote,novos,atualizados,mantidos,evidencias};
+}
+// Prepara tudo antes de gravar. Cada data enxerga o resultado da anterior no lote.
+export function prepararLotePix(linhas,semana,participantes,registros,opcoes={}){
+ const datas=[...new Set((linhas||[]).map(dataImportacaoPix))].sort();
+ if(datas.length<=1)return prepararDiaPix(linhas,semana,participantes,registros,opcoes);
+ if(new Set(datas.map(d=>d.slice(0,7))).size!==1)throw Error('Importe dias da mesma competência e semana da campanha.');
+ const porId=new Map(),evidencias={},virtuais=registros.map(r=>({...r})),iniciais=new Map(registros.map(r=>[r.id,r]));let mantidos=0;
+ for(const data of datas){
+  const dia=linhas.filter(l=>dataImportacaoPix(l)===data),resolucoes={};
+  for(const l of dia){const escolha=opcoes.resolucoes?.[String(l.funcionarioId)+'|'+data];if(!escolha)continue;const original=iniciais.get(escolha.registroId);if(!original||escolha.assinatura!==assinaturaRegistroPix(original))throw Error('O lançamento mudou após a comparação. Compare novamente.');const atual=virtuais.find(r=>r.id===original.id);resolucoes[l.funcionarioId]={...escolha,assinatura:assinaturaRegistroPix(atual)};}
+  const p=prepararDiaPix(dia,semana,participantes,virtuais,{...opcoes,resolucoes});mantidos+=p.mantidos;
+  for(const item of p.lote){porId.set(item.id,item);const idx=virtuais.findIndex(r=>r.id===item.id),r={...item.dados,id:item.id};if(idx<0)virtuais.push(r);else virtuais[idx]=r;(evidencias[item.id]||=[]).push(p.evidencias[item.id]);}
+ }
+ const lote=[...porId.values()],novos=lote.filter(r=>!iniciais.has(r.id)).length;
+ return {lote,evidencias,novos,atualizados:lote.length-novos,mantidos,diasImportados:datas.length};
 }
 export function criarConfirmadorPix({carregar,gravar,bloqueado,atualizarTela,prepararEvidencias,limparEvidencias}){
  let executando=false;
