@@ -6386,7 +6386,7 @@ function adicionarCabecalhoExcel(planilha, resultados) {
   planilha.mergeCells("A1:M2");
 
   const titulo = planilha.getCell("A1");
-  titulo.value = "CAMPANHAS PÓS-VENDAS";
+  titulo.value = "CAMPANHA DE OFICINA";
   titulo.fill = {
     type: "pattern",
     pattern: "solid",
@@ -6896,7 +6896,7 @@ async function exportarPdf() {
     documento.setFontSize(17);
 
     documento.text(
-      "CAMPANHAS PÓS-VENDAS",
+      "CAMPANHA DE OFICINA",
       12,
       12
     );
@@ -8010,7 +8010,7 @@ document.addEventListener(
 window.obterContextoAssistenteOficina = (incluirResultados = true) => ({
  filiais: FILIAIS.map(filial => filial.unidade),
  participantes: db.funcionarios.map(({id,nome,filial,cargo}) => ({id,nome,filial,cargo})),
- resultados: incluirResultados ? db.lancamentos.map(calcularLancamento) : []
+ resultados: incluirResultados ? obterResultadosCampanha() : []
 });
 
 window.obterHistoricoDiretoriaOficina = async registros => {
