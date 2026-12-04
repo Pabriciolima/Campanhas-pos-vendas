@@ -1752,8 +1752,10 @@ function calcularPixIndividual(lancamento) {
       cargo
     );
 
-  const equipePendente=lancamento.consolidacaoEquipe?.pendente===true;
-  if(equipePendente)dadosCriticosPendentes.push('Equipe incompleta: '+lancamento.consolidacaoEquipe.pendencias.join('; '));
+  const pendenciasEquipe=[...(lancamento.consolidacaoEquipe?.pendente?(lancamento.consolidacaoEquipe.pendencias?.length?lancamento.consolidacaoEquipe.pendencias:['Conferir fontes da equipe.']):[])];
+  for(const anterior of estadoPix.lancamentos)if(String(anterior.funcionarioId)===String(lancamento.funcionarioId)&&anterior.competencia===lancamento.competencia&&Number(anterior.semana)<Number(lancamento.semana)&&anterior.consolidacaoEquipe?.pendente)pendenciasEquipe.push('Semana '+anterior.semana+': '+(anterior.consolidacaoEquipe.pendencias||[]).join('; '));
+  const equipePendente=pendenciasEquipe.length>0;
+  if(equipePendente)dadosCriticosPendentes.push('Equipe incompleta: '+pendenciasEquipe.join('; '));
   const dadosCriticosCompletos =
     dadosCriticosPendentes.length === 0;
 
