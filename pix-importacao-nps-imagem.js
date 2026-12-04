@@ -1,4 +1,4 @@
-import {interpretarOcrNps,interpretarOcrNpsGeral,percentualNpsImportacao,selecionarGeradoCabecalhoNpsGeral} from './pix-importacao-nps-core.js?v=20261203-nps-cabecalho15';
+import {interpretarOcrNps,interpretarOcrNpsGeral,percentualNpsImportacao,selecionarGeradoCabecalhoNpsGeral} from './pix-importacao-nps-core.js?v=20261204-npsocr28';
 import {normalizar} from './pix-importacao-core.js?v=20261116-confirmar2';
 let biblioteca;
 async function engine(){if(window.Tesseract?.createWorker)return window.Tesseract;if(!biblioteca)biblioteca=new Promise((resolve,reject)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist/tesseract.min.js';s.crossOrigin='anonymous';const timer=setTimeout(()=>{biblioteca=null;s.remove();reject(Error('O leitor de NPS demorou para carregar. Tente novamente.'));},30000);s.onload=()=>{clearTimeout(timer);resolve(window.Tesseract);};s.onerror=()=>{clearTimeout(timer);biblioteca=null;reject(Error('Não foi possível carregar a leitura de NPS.'));};document.head.append(s);});return biblioteca;}
@@ -20,12 +20,21 @@ export async function lerImagemNps(file,competencia,informar=()=>{}){
   const faixa=localizarFaixaCabecalho(ctx.getImageData(0,0,image.width,image.height).data,image.width,image.height);
   const escala=Math.min(3,4500/image.width,Math.sqrt(24000000/(image.width*image.height))),canvas=document.createElement('canvas');canvas.width=Math.round(image.width*escala);canvas.height=Math.round(image.height*escala);canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height);
   const header=document.createElement('canvas');header.width=canvas.width;header.height=Math.round((faixa.bottom-faixa.top+2)*escala);const hc=header.getContext('2d',{willReadFrequently:true});hc.drawImage(image,0,faixa.top,image.width,faixa.bottom-faixa.top+2,0,0,header.width,header.height);
-  const pixels=hc.getImageData(0,0,header.width,header.height);for(let i=0;i<pixels.data.length;i+=4){const v=255-(pixels.data[i]*.299+pixels.data[i+1]*.587+pixels.data[i+2]*.114);pixels.data[i]=pixels.data[i+1]=pixels.data[i+2]=v>90?255:0;}hc.putImageData(pixels,0,0);
+  const pixels=hc.getImageData(0,0,header.width,header.height);prepararPixelsCabecalhoNps(pixels.data);hc.putImageData(pixels,0,0);
   informar('Carregando leitor de NPS…');const T=await engine();worker=await T.createWorker('eng',1,{workerPath:'https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist/worker.min.js',corePath:'https://cdn.jsdelivr.net/npm/tesseract.js-core@6.0.0',logger:m=>{if(m.status==='recognizing text')informar('Lendo NPS · '+Math.round(m.progress*100)+'%');}});
   await worker.setParameters({tessedit_pageseg_mode:'6',preserve_interword_spaces:'1'});
-  const head=await worker.recognize(header,{}, {blocks:true,text:true}),body=await worker.recognize(canvas,{}, {blocks:true,text:true});
-  const words=palavras(head.data).map(w=>({...w,bbox:{...w.bbox,y0:w.bbox.y0+faixa.top*escala,y1:w.bbox.y1+faixa.top*escala}}));
-  return interpretarOcrNps(words,palavras(body.data),competencia,file.name);
+  const body=await worker.recognize(canvas,{}, {blocks:true,text:true});
+  // Uma linha de títulos: preservar os meios-tons evita apagar letras brancas pequenas.
+  await worker.setParameters({tessedit_pageseg_mode:'7'});
+  let falha;
+  for(const limiar of [null,200]){
+   if(limiar!==null){hc.drawImage(image,0,faixa.top,image.width,faixa.bottom-faixa.top+2,0,0,header.width,header.height);const d=hc.getImageData(0,0,header.width,header.height);prepararPixelsCabecalhoNps(d.data,limiar);hc.putImageData(d,0,0);}
+   informar('Identificando as colunas de meta e resultado do NPS…');
+   const head=await worker.recognize(header,{}, {blocks:true,text:true});
+   const words=palavras(head.data).map(w=>({...w,bbox:{...w.bbox,y0:w.bbox.y0+faixa.top*escala,y1:w.bbox.y1+faixa.top*escala}}));
+   try{return interpretarOcrNps(words,palavras(body.data),competencia,file.name);}catch(e){falha=e;}
+  }
+  throw falha;
  }finally{image.close();if(worker)await worker.terminate();}
 }
 
@@ -112,3 +121,9 @@ export function recorteCabecalhoNpsGeral(anchor,gerado,w,h,words=[]) {
 
 
 export {engine as carregarLeitorOcrPix};
+
+// Inversão em cinza preserva o texto antialiasado de cabeçalhos azul/laranja.
+export function prepararPixelsCabecalhoNps(data,limiar=null){
+ for(let i=0;i<data.length;i+=4){const cinza=data[i]*.299+data[i+1]*.587+data[i+2]*.114;const v=limiar===null?255-Math.round(cinza):cinza>limiar?0:255;data[i]=data[i+1]=data[i+2]=v;}
+ return data;
+}

@@ -12,7 +12,7 @@ export function interpretarOcrNps(cabecalho,palavras,competencia,arquivo='Imagem
  // O fechamento S4 pode ser importado no mês seguinte, sem mudar sua competência.
  const h=cabecalho.filter(w=>w.text?.trim()).sort((a,b)=>a.bbox.x0-b.bbox.x0);
  const pares=MESES.flatMap(mes=>{
-  let meta=h.find(w=>normalizar(w.text)==='META '+mes);
+  let meta=h.find(w=>normalizar(w.text).replace(/[^A-Z]/g,'')==='META'+mes);
   if(!meta){const i=h.findIndex((w,i)=>normalizar(w.text)==='META'&&normalizar(h[i+1]?.text)===mes);if(i>=0)meta={text:'META '+mes,bbox:{...h[i].bbox,x1:h[i+1].bbox.x1}};}
   const realizado=meta&&h.find(w=>normalizar(w.text)===mes&&w.bbox.x0>meta.bbox.x1);
   return meta&&realizado?[{mes,meta,realizado}]:[];
