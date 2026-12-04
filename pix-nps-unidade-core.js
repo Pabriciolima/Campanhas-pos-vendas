@@ -29,7 +29,11 @@ export function mensagemNpsUnidade(r) {
   if(r.modalidade==='mensal-unidade'){
     const fmt=n=>n==null?'pendente':n.toLocaleString('pt-BR',{maximumFractionDigits:2})+'%';
     const unidades=(r.filiais||[]).map(f=>f.filial+': '+fmt(f.realizado)+' / meta '+fmt(f.meta)).join('; ');
-    return (r.atingiu?'NPS geral atingido. Bônus mensal de R$ 1.000 na S4.':r.status==='NAO_ATINGIDO'?'NPS geral abaixo da meta. Bônus mensal não liberado.':'NPS geral aguardando conferência. Bônus mensal ainda não liberado.')+' '+unidades+'. Este cargo não depende de NPS individual nem de cofrinho semanal.';
+    const faltantes=(r.filiais||[]).filter(f=>!['ATINGIDO','NAO_ATINGIDO'].includes(f.status)).map(f=>f.filial).join(' / ');
+    const abaixo=(r.filiais||[]).filter(f=>f.status==='NAO_ATINGIDO').map(f=>f.filial).join(' / ');
+    if(r.atingiu)return 'NPS geral atingido. Bônus mensal de R$ 1.000 na S4. '+unidades+'. Este cargo não exige lançamento de NPS individual.';
+    if(r.status==='NAO_ATINGIDO')return 'NPS geral abaixo da meta'+(abaixo?' em '+abaixo:'')+'. Bônus mensal não liberado. '+unidades+'. Este cargo não exige NPS individual.';
+    return (r.status==='PENDENTE'?'Falta informar o NPS geral'+(faltantes?' de '+faltantes:'')+'. Cadastre a meta e o realizado da unidade na Semana 4 desta competência.':'Não foi possível conferir o NPS geral. Atualize a consulta antes de confirmar.')+' Bônus mensal de R$ 1.000 aguardando esse resultado. Este cargo não exige NPS individual.';
   }
   if (r.status === 'ERRO') return 'Não foi possível conferir o NPS geral da filial. Cofrinho aguardando conferência.';
   if (r.status === 'CARREGANDO') return 'Conferindo o NPS geral da filial. Cofrinho aguardando.';

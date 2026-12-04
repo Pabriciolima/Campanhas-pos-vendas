@@ -3,7 +3,7 @@
 (() => {
   "use strict";
 
-  const VERSAO = "2026.12.03-tecnico17";
+  const VERSAO = "2026.12.04-npsnoturno26";
 
   const SELETORES = {
     raiz: "#pix-lancamentos",
@@ -27,7 +27,7 @@
    * A pendência é indicada quando o campo/indicador nem aparece
    * no bloco de indicadores daquele lançamento.
    */
-  function camposEsperadosPorCargo(cargo, semana) {
+  function camposEsperadosPorCargo(cargo, semana, competencia="") {
     const c =
       normalizar(
         cargo
@@ -129,6 +129,10 @@
 
     const cargoGestao = /SUPERVISOR (?:DE )?ASSISTENCIA|SUPERVISOR POS.?VENDAS|COORDENADOR|GERENTE/.test(c);
 
+    if (cargoGestao && (!competencia || competencia >= '2026-11')) {
+      const geral={chave:'nps-geral',rotulo:'NPS geral da unidade/núcleo não informado',detectar:texto=>/NPS MENSAL DA UNIDADE|NPS GERAL DA FILIAL/.test(texto)};
+      return ehS4?[ticket,geral]:[ticket];
+    }
     if (
       cargoGestao
     ) {
@@ -348,24 +352,28 @@
     const regras =
       camposEsperadosPorCargo(
         cargo,
-        semana
+        semana,
+        (celulas[0]?.textContent||'').match(/\d{4}-\d{2}/)?.[0]||''
       );
 
     const pendencias =
       regras.filter(
         regra =>
-          !regra.detectar(
-            textoIndicadores
-          )
+          regra.chave==='nps-geral' && indicadoresCelula.querySelector('[data-pix-nps-mensal-status]')
+            ? ['PENDENTE','ERRO','CARREGANDO'].includes(indicadoresCelula.querySelector('[data-pix-nps-mensal-status]').dataset.pixNpsMensalStatus)
+            : !regra.detectar(textoIndicadores)
       );
 
+    const mensal=indicadoresCelula.querySelector('[data-pix-nps-mensal-status]');
+    const pendenciaGeral=pendencias.find(p=>p.chave==='nps-geral');
+    if(pendenciaGeral&&mensal){const faltantes=mensal.dataset.pixNpsPendentes||'';pendenciaGeral.rotulo=mensal.dataset.pixNpsMensalStatus==='PENDENTE'?'NPS geral pendente'+(faltantes?' · '+faltantes:''):'Conferir NPS geral da unidade/núcleo';}
     if (!pendencias.length) {
       removerAvisosDaLinha(linha);
       return [];
     }
 
     const assinatura =
-      pendencias.map(item => item.chave).join("|");
+      pendencias.map(item => item.chave+":"+item.rotulo).join("|");
 
     linha.classList.add(
       "guia-tem-pendencia"
@@ -463,396 +471,35 @@
       "guiaPendenciasPixStyles";
 
     style.textContent = `
-      .guia-pendencias-toolbar {
-        display:flex;
-        align-items:center;
-        justify-content:space-between;
-        gap:12px;
-        margin:0 0 12px;
-        padding:11px 13px;
-        position:relative;
-        overflow:hidden;
-        border:1px solid rgba(239,68,68,.20);
-        border-radius:16px;
-        background:
-          linear-gradient(135deg,rgba(255,255,255,.98),rgba(254,242,242,.94));
-        box-shadow:
-          0 14px 34px rgba(15,23,42,.06),
-          inset 0 1px 0 rgba(255,255,255,.9);
-      }
-
-      .guia-pendencias-toolbar[hidden] {
-        display:none !important;
-      }
-
-      .guia-pendencias-info {
-        display:flex;
-        align-items:center;
-        gap:9px;
-        min-width:0;
-      }
-
-      .guia-pendencias-alerta {
-        width:31px;
-        height:31px;
-        flex:0 0 31px;
-        display:grid;
-        place-items:center;
-        border-radius:10px;
-        background:linear-gradient(145deg,#ef4444,#dc2626);
-        color:#fff;
-        font-size:15px;
-        font-weight:950;
-        box-shadow:
-          0 8px 18px rgba(220,38,38,.16);
-      }
-
-      .guia-pendencias-info strong {
-        display:block;
-        color:#991b1b;
-        font-size:11px;
-        line-height:1.25;
-      }
-
-      .guia-pendencias-info small {
-        display:block;
-        margin-top:2px;
-        color:#b45353;
-        font-size:9px;
-        line-height:1.35;
-      }
-
-      .guia-pendencias-filtro {
-        min-height:34px;
-        padding:0 11px;
-        border:1px solid #f3b9b9;
-        border-radius:9px;
-        background:#fff;
-        color:#a61b1b;
-        font:inherit;
-        font-size:9px;
-        font-weight:900;
-        cursor:pointer;
-        white-space:nowrap;
-        transition:none !important;
-      }
-
-      .guia-pendencias-filtro:hover {
-        border-color:#dc2626;
-      }
-
-      .guia-pendencias-filtro.ativo {
-        background:#dc2626;
-        border-color:#dc2626;
-        color:#fff;
-      }
-
-      .guia-pendencia-aviso {
-        width:fit-content;
-        max-width:100%;
-        box-sizing:border-box;
-        display:flex;
-        align-items:flex-start;
-        gap:6px;
-        margin-top:5px;
-        padding:5px 7px;
-        position:relative;
-        overflow:hidden;
-        border:1px solid rgba(239,68,68,.22);
-        border-radius:10px;
-        background:
-          linear-gradient(135deg,rgba(255,255,255,.98),rgba(254,242,242,.92));
-        color:#b91c1c;
-        box-shadow:0 7px 18px rgba(127,29,29,.055);
-        transition:none !important;
-      }
-
-      .guia-pendencia-icone {
-        width:15px;
-        height:15px;
-        flex:0 0 15px;
-        display:grid;
-        place-items:center;
-        margin-top:1px;
-        border-radius:50%;
-        background:#dc2626;
-        color:#fff;
-        font-size:9px;
-        font-weight:950;
-      }
-
-      .guia-pendencia-texto {
-        min-width:0;
-        display:block;
-      }
-
-      .guia-pendencia-texto strong {
-        display:block;
-        color:#b91c1c;
-        font-size:9px;
-        font-weight:950;
-        line-height:1.25;
-        text-transform:none !important;
-        letter-spacing:.02em;
-      }
-
-      .guia-pendencia-texto small {
-        display:block;
-        margin-top:1px;
-        color:#c24141;
-        font-size:8px;
-        font-weight:750;
-        line-height:1.35;
-      }
-
-      tr.guia-tem-pendencia {
-        box-shadow:
-          inset 3px 0 0 #ef4444;
-      }
-
-      tr.guia-tem-pendencia:hover {
-        background:
-          linear-gradient(
-            90deg,
-            rgba(254,242,242,.75),
-            transparent 42%
-          );
-      }
-
-      #pix-lancamentos.guia-pendencias-filtrar
-      table tbody tr:not(.guia-tem-pendencia) {
-        display:none !important;
-      }
-
-      #pix-lancamentos.guia-pendencias-filtrar
-      table > tr:not(.guia-tem-pendencia):not(:first-child) {
-        display:none !important;
-      }
-
-      .guia-pendencia-aviso:hover {
-        border-color:rgba(220,38,38,.32);
-        box-shadow:0 10px 24px rgba(127,29,29,.08);
-      }
-        to {
-          opacity:1;
-          transform:none !important;
-        }
-      }
-        to {
-          opacity:1;
-          transform:none !important;
-        }
-      }
-
-      @media (prefers-reduced-motion: reduce) {
-        .guia-pendencias-toolbar,
-        .guia-pendencia-aviso {
-          animation:none !important;
-          transition:none !important;
-        }
-      }
-
-      @media(max-width:720px) {
-        .guia-pendencias-toolbar {
-          align-items:stretch;
-          flex-direction:column;
-        }
-
-        .guia-pendencias-filtro {
-          width:100%;
-        }
-
-        .guia-pendencia-aviso {
-          width:100%;
-        }
-      }
-
-
-      /* V03 — acabamento estático premium */
-      .guia-pendencias-toolbar {
-        position:relative;
-        overflow:hidden;
-        border:1px solid rgba(220,38,38,.16);
-        border-radius:16px;
-        background:
-          linear-gradient(135deg,#ffffff 0%,#fff8f8 100%);
-        box-shadow:
-          0 10px 28px rgba(15,23,42,.055),
-          inset 4px 0 0 #dc2626;
-        animation:none !important;
-      }
-
-      .guia-pendencias-alerta {
-        background:linear-gradient(145deg,#ef4444,#dc2626);
-        box-shadow:0 7px 16px rgba(220,38,38,.14);
-      }
-
-      .guia-pendencia-aviso {
-        position:relative;
-        overflow:hidden;
-        border:1px solid rgba(220,38,38,.18);
-        border-radius:10px;
-        background:linear-gradient(135deg,#ffffff 0%,#fffafa 100%);
-        color:#991b1b;
-        box-shadow:
-          0 5px 14px rgba(15,23,42,.045),
-          inset 3px 0 0 #ef4444;
-        animation:none !important;
-        transform:none !important;
-        transition:none !important;
-      }
-
-      .guia-pendencia-aviso:hover {
-        transform:none !important;
-        border-color:rgba(220,38,38,.28);
-        box-shadow:0 7px 18px rgba(127,29,29,.065);
-      }
-
-      .guia-pendencia-icone {
-        background:linear-gradient(145deg,#ef4444,#dc2626);
-        box-shadow:none;
-      }
-
-      .guia-pendencia-texto strong {
-        color:#991b1b;
-        letter-spacing:.035em;
-      }
-
-      .guia-pendencia-texto small {
-        color:#b45353;
-        line-height:1.45;
-      }
-
-      .guia-pendencia-status {
-        align-self:center;
-        margin-left:auto;
-        padding:3px 6px;
-        border-radius:999px;
-        background:#fee2e2;
-        color:#b91c1c;
-        font-size:7px;
-        font-weight:950;
-        letter-spacing:.05em;
-        white-space:nowrap;
-      }
-
-      tr.guia-tem-pendencia {
-        box-shadow:inset 3px 0 0 #ef4444;
-      }
-
-
-      /* ======================================================
-         PREMIUM STATIC DEFINITIVO — v04
-         zero movimento visual
-      ====================================================== */
-
-      .guia-pendencias-toolbar {
-        border:
-          1px solid rgba(220,38,38,.16) !important;
-        border-radius:16px !important;
-        background:
-          linear-gradient(
-            135deg,
-            #ffffff 0%,
-            #fffafa 100%
-          ) !important;
-        box-shadow:
-          0 9px 24px rgba(15,23,42,.045),
-          inset 4px 0 0 #dc2626 !important;
-        animation:none !important;
-        transition:none !important;
-        transform:none !important;
-      }
-
-      .guia-pendencias-alerta {
-        background:
-          linear-gradient(
-            145deg,
-            #ef4444,
-            #dc2626
-          ) !important;
-        box-shadow:
-          0 6px 14px rgba(220,38,38,.14) !important;
-        animation:none !important;
-        transition:none !important;
-        transform:none !important;
-      }
-
-      .guia-pendencias-filtro,
-      .guia-pendencias-filtro:hover,
-      .guia-pendencias-filtro:focus,
-      .guia-pendencias-filtro:active {
-        transform:none !important;
-        animation:none !important;
-        transition:none !important;
-      }
-
-      .guia-pendencia-aviso,
-      .guia-pendencia-aviso:hover,
-      .guia-pendencia-aviso:focus,
-      .guia-pendencia-aviso:active {
-        border:
-          1px solid rgba(220,38,38,.18) !important;
-        border-radius:10px !important;
-        background:
-          linear-gradient(
-            135deg,
-            #fffefe 0%,
-            #fff8f8 100%
-          ) !important;
-        color:#991b1b !important;
-        box-shadow:
-          0 4px 12px rgba(15,23,42,.035),
-          inset 3px 0 0 #dc2626 !important;
-        transform:none !important;
-        animation:none !important;
-        transition:none !important;
-      }
-
-      .guia-pendencia-icone {
-        background:#dc2626 !important;
-        box-shadow:none !important;
-        animation:none !important;
-        transition:none !important;
-        transform:none !important;
-      }
-
-      .guia-pendencia-texto strong {
-        color:#a61b1b !important;
-      }
-
-      .guia-pendencia-texto small {
-        color:#b54747 !important;
-      }
-
-      tr.guia-tem-pendencia,
-      tr.guia-tem-pendencia:hover {
-        background:
-          linear-gradient(
-            90deg,
-            rgba(254,242,242,.28) 0%,
-            rgba(255,255,255,0) 26%
-          ) !important;
-        box-shadow:
-          inset 2px 0 0 rgba(220,38,38,.38) !important;
-        animation:none !important;
-        transition:none !important;
-        transform:none !important;
-      }
-
-      /* Qualquer filho dos alertas também fica imóvel. */
-      #guiaPendenciasPixToolbar *,
-      .guia-pendencia-aviso * {
-        animation:none !important;
-        transition:none !important;
-        transform:none !important;
-      }
-
-      @media print {
-        .guia-pendencias-toolbar {
-          display:none !important;
-        }
-      }
+      #pix-lancamentos .guia-pendencias-toolbar{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:0 0 14px;padding:15px 17px;border:1px solid #e9a6a6;border-radius:14px;background:#fff2f2!important;color:#7f1d1d!important;box-shadow:inset 3px 0 #d93b4d;}
+      #pix-lancamentos .guia-pendencias-toolbar[hidden]{display:none!important}
+      #pix-lancamentos .guia-pendencias-info{display:flex;align-items:center;gap:12px;min-width:0}
+      #pix-lancamentos .guia-pendencias-alerta{display:grid;place-items:center;width:32px;height:32px;flex:0 0 32px;border-radius:9px;background:#b91c38!important;color:#fff!important;font-size:18px;font-weight:800}
+      #pix-lancamentos #guiaPendenciasPixToolbar strong{display:block;color:#7f1d1d!important;font-size:13px!important;line-height:1.5}
+      #pix-lancamentos #guiaPendenciasPixToolbar small{display:block;margin-top:3px;color:#873f49!important;font-size:12px!important;line-height:1.5}
+      #pix-lancamentos .guia-pendencias-filtro{min-height:38px;padding:8px 12px;border:1px solid #b94d60;border-radius:9px;background:#fff!important;color:#8d1830!important;font:inherit;font-size:12px!important;font-weight:650;cursor:pointer;white-space:normal}
+      #pix-lancamentos .guia-pendencias-filtro.ativo{background:#b91c38!important;color:#fff!important}
+      #pix-lancamentos .guia-pendencias-filtro:focus-visible{outline:3px solid #e55c75;outline-offset:3px}
+      #pix-lancamentos .guia-pendencia-aviso{display:flex;align-items:start;gap:8px;width:fit-content;max-width:100%;margin-top:10px;padding:10px 12px;border:1px solid #dda0ac;border-radius:10px;background:#fff2f2!important;color:#7f1d1d!important;white-space:normal!important}
+      #pix-lancamentos .guia-pendencia-icone{display:grid;place-items:center;width:20px;height:20px;flex:0 0 20px;border-radius:50%;background:#b91c38!important;color:#fff!important;font-size:12px;font-weight:800}
+      #pix-lancamentos .guia-pendencia-texto{min-width:0}
+      #pix-lancamentos .guia-pendencia-texto strong{display:block;color:#7f1d1d!important;font-size:12px!important;line-height:1.5}
+      #pix-lancamentos .guia-pendencia-texto small{display:block;color:#873f49!important;font-size:12px!important;line-height:1.5;overflow-wrap:anywhere}
+      #pix-lancamentos .guia-pendencia-status{align-self:center;margin-left:auto;padding:4px 7px;border-radius:6px;background:#fce0e6!important;color:#86142a!important;font-size:10px!important;font-weight:700}
+      #pix-lancamentos tr.guia-tem-pendencia{box-shadow:inset 3px 0 #d94b62}
+      #pix-lancamentos.guia-pendencias-filtrar table tbody tr:not(.guia-tem-pendencia){display:none!important}
+      #pix-lancamentos.guia-pendencias-filtrar table>tr:not(.guia-tem-pendencia):not(:first-child){display:none!important}
+      #pix-lancamentos .pix-indicator-detail{white-space:normal!important;min-width:280px;max-width:580px;line-height:1.65!important;font-size:12px!important}
+      #pix-lancamentos .pix-indicator-detail>span{display:block;white-space:normal!important;overflow-wrap:anywhere;margin-top:4px}
+      html[data-theme="dark"] #pix-lancamentos #guiaPendenciasPixToolbar,html[data-theme="dark"] #pix-lancamentos .guia-pendencia-aviso{background:#302333!important;border-color:#a8546b!important;color:#fff1f4!important;box-shadow:inset 3px 0 #f07491}
+      html[data-theme="dark"] #pix-lancamentos #guiaPendenciasPixToolbar strong,html[data-theme="dark"] #pix-lancamentos .guia-pendencia-texto strong{color:#fff1f4!important}
+      html[data-theme="dark"] #pix-lancamentos #guiaPendenciasPixToolbar small,html[data-theme="dark"] #pix-lancamentos .guia-pendencia-texto small{color:#f1becb!important}
+      html[data-theme="dark"] #pix-lancamentos .guia-pendencias-filtro{background:#452b3c!important;border-color:#bb6d85!important;color:#fff1f4!important}
+      html[data-theme="dark"] #pix-lancamentos .guia-pendencias-filtro.ativo{background:#9d2949!important}
+      html[data-theme="dark"] #pix-lancamentos .guia-pendencia-status{background:#583144!important;color:#ffe9ef!important}
+      html[data-theme="dark"] #pix-lancamentos .pix-indicator-detail{color:#dce8f3!important}html[data-theme="dark"] #pix-lancamentos .pix-indicator-detail>span{color:#dce8f3!important}html[data-theme="dark"] #pix-lancamentos .pix-indicator-detail b{color:#f3f7fb!important}
+      @media(max-width:720px){#pix-lancamentos .guia-pendencias-toolbar{align-items:stretch;flex-direction:column}#pix-lancamentos .guia-pendencias-filtro{width:100%}#pix-lancamentos .guia-pendencia-aviso{width:100%;flex-wrap:wrap}#pix-lancamentos .pix-indicator-detail{min-width:240px;max-width:90vw}}
+      @media print{#pix-lancamentos .guia-pendencias-toolbar{display:none!important}}
     `;
 
     document.head.appendChild(
@@ -1008,6 +655,8 @@
 
     toolbar.hidden =
       quantidadeLinhas === 0;
+    if(quantidadeLinhas===0){raiz.classList.remove('guia-pendencias-filtrar');const botao=toolbar.querySelector('[data-guia-filtrar-pendencias]');if(botao){botao.classList.remove('ativo');botao.textContent='Mostrar somente pendentes';}}
+
 
     const contador =
       toolbar.querySelector(
@@ -1273,3 +922,4 @@
     iniciar();
   }
 })();
+

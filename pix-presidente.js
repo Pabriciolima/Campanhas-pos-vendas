@@ -53,8 +53,8 @@ import { escaparHtml as protegerHtml } from "./security/seguranca.js";
 import { firestore } from "./firebase-config.js";
 
 import { supabase } from "./supabase-config.js";
-import { criarNpsUnidadePix } from "./pix-nps-unidade.js?v=20261204-npsgestor25";
-import { mensagemNpsUnidade } from "./pix-nps-unidade-core.js?v=20261204-npsgestor25";
+import { criarNpsUnidadePix } from "./pix-nps-unidade.js?v=20261204-noturno26";
+import { mensagemNpsUnidade } from "./pix-nps-unidade-core.js?v=20261204-noturno26";
 
 import {
   collection,
@@ -2617,7 +2617,7 @@ function indicadorPixTexto(resultado) {
         !cargoSemNpsEOsPix(
           resultado.cargo
         )
-          ? resultado.npsMensalUnidade ? `<span><b>NPS mensal da unidade/núcleo:</b> ${resultado.atingiuNps ? 'Atingido' : 'Aguardando ou abaixo da meta'} · bônus integral na S4, sem cofrinho individual.</span>` : `
+          ? resultado.npsMensalUnidade ? `<span data-pix-nps-mensal-status="${protegerHtml(resultado.npsUnidade?.status||'PENDENTE')}" data-pix-nps-pendentes="${protegerHtml((resultado.npsUnidade?.filiais||[]).filter(f=>!['ATINGIDO','NAO_ATINGIDO'].includes(f.status)).map(f=>f.filial).join(' / '))}"><b>NPS mensal da unidade/núcleo:</b> ${resultado.atingiuNps ? 'Meta geral atingida · R$ 1.000 na S4' : resultado.npsUnidade?.status==='NAO_ATINGIDO' ? 'Meta geral não atingida · bônus não liberado' : 'Aguardando o NPS geral das filiais indicadas abaixo'}.</span>` : `
             <span>
               NPS:
               <b>
