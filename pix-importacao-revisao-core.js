@@ -1,4 +1,4 @@
-import {candidatosNomeImportacaoPix,ativoImportacaoPix} from './pix-importacao-core.js?v=20261204-revisao20';
+import {candidatosNomeImportacaoPix,ativoImportacaoPix} from './pix-importacao-core.js?v=20261204-nomes21';
 export function atualizarInativosRevisaoPix(doc,participantes=[]){
  const r=doc.revisaoImagem;if(!r)return;
  r.inativosImportacao=r.rows.flatMap((row,i)=>{const {candidatos}=candidatosNomeImportacaoPix({nome:row[0],tipo:doc.tipo},participantes);return candidatos.length&&candidatos.every(p=>!ativoImportacaoPix(p))?[i]:[];});

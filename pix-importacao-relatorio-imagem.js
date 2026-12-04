@@ -1,5 +1,5 @@
 import {linhaRevisaoExcluidaPix} from './pix-importacao-revisao-core.js?v=20261204-revisao20';
-import {analisarPaginas,normalizar,numeroBR,tipoTituloRelatorioPix} from './pix-importacao-core.js?v=20261204-revisao20';
+import {analisarPaginas,normalizar,numeroBR,tipoTituloRelatorioPix} from './pix-importacao-core.js?v=20261204-nomes21';
 import {carregarLeitorOcrPix} from './pix-importacao-nps-imagem.js?v=20261202-print6';
 export function tipoRelatorioPix(file){
  if(file.size>15*1024*1024)throw Error('Selecione PDF ou print de até 15 MB por arquivo.');

@@ -1,4 +1,4 @@
-import {normalizar,cargoTipo,ativoImportacaoPix,candidatosNomeImportacaoPix} from './pix-importacao-core.js?v=20261204-revisao20';
+import {normalizar,cargoTipo,ativoImportacaoPix,candidatosNomeImportacaoPix} from './pix-importacao-core.js?v=20261204-nomes21';
 // Altera somente o cadastro selecionado, preservando os demais campos e todo o histórico financeiro.
 export function criarPreferenciasImportacaoPix(cliente,{agora=()=>new Date().toISOString(),filiais=[]}={}){
  async function alterar(esperado,aplicar){

@@ -1,4 +1,4 @@
-import {normalizar,nomeAliasImportacaoPix,ativoImportacaoPix} from './pix-importacao-core.js?v=20261203-preferencias13';
+import {normalizar,nomeAliasImportacaoPix,ativoImportacaoPix} from './pix-importacao-core.js?v=20261204-nomes21';
 const MESES=['JANEIRO','FEVEREIRO','MARCO','ABRIL','MAIO','JUNHO','JULHO','AGOSTO','SETEMBRO','OUTUBRO','NOVEMBRO','DEZEMBRO'];
 export function percentualNpsImportacao(texto){
  const s=String(texto??'').replace(/[−–—]/g,'-').replace(/\s|%/g,'').replace(',','.');
@@ -134,3 +134,4 @@ export function filtrarNpsGeralImportacao(nps,filiais) {
   return escolhidas.length?[{...r,filiais:escolhidas,filial:escolhidas.join(' / ')}]:[];
  });
 }
+

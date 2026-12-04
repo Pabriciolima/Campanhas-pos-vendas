@@ -63,18 +63,34 @@ export function analisarPaginas(paginas, arquivo='Relatório.pdf') {
  if(!linhas.length)throw Error(`${arquivo}: nenhuma linha de vendedor foi identificada.`);
  return {arquivo,tipo,inicio,fim,linhas};
 }
-// Mesmo conjunto de palavras, sem aproximação, abreviação ou mudança de letras.
-// Apenas candidato único do setor pode ser vinculado; homônimos continuam pendentes.
+// Correspondências fortes são automáticas; aproximações ficam como sugestões.
 export const ativoImportacaoPix=p=>p?.ativo!==false&&p?.ativo!=='false';
 export function nomeAliasImportacaoPix(p,nome,tipo){
  return (Array.isArray(p.aliasesImportacaoPix)?p.aliasesImportacaoPix:[]).some(a=>normalizar(a.nome)===normalizar(nome)&&normalizar(a.filial)===normalizar(p.filial)&&(a.tipo===tipo||tipo==='nps'&&a.tipo===cargoTipo(p.cargo)));
 }
+const tokensNomePix=s=>normalizar(s).replace(/[^A-Z0-9 ]/g,' ').split(/\s+/).filter(t=>t&&!['DA','DE','DO','DAS','DOS','E'].includes(t));
+function prefixoNomePix(origem,destino){
+ const a=tokensNomePix(origem),b=tokensNomePix(destino);
+ if(a.length<3||a.filter(t=>t.length>=3).length<2||a.join('').length<12||a.length>b.length||a[0]!==b[0])return false;
+ return a.every((t,i)=>t===b[i]||(t.length===1&&b[i].startsWith(t))||(i===a.length-1&&t.length>=2&&b[i].startsWith(t)));
+}
 export function candidatosNomeImportacaoPix(linha,participantes){
- const nome=normalizar(linha.nome),exatos=participantes.filter(p=>normalizar(p.nome)===nome||nomeAliasImportacaoPix(p,nome,linha.tipo));
- if(exatos.length)return {candidatos:exatos,variacao:false};
- const palavras=v=>normalizar(v).split(' ').sort().join('|');
- if(nome.split(' ').length<3)return {candidatos:[],variacao:false};
- return {candidatos:participantes.filter(p=>cargoTipo(p.cargo)===linha.tipo&&palavras(p.nome)===palavras(nome)),variacao:true};
+ const nome=normalizar(linha.nome),filial=linha.filial?normalizar(linha.filial):'';
+ const escopo=participantes.filter(p=>!filial||normalizar(p.filial)===filial);
+ const exatos=escopo.filter(p=>normalizar(p.nome)===nome||nomeAliasImportacaoPix(p,nome,linha.tipo));
+ const palavras=v=>tokensNomePix(v).sort().join('|');
+ const variantes=nome.split(' ').length>=3?escopo.filter(p=>palavras(p.nome)===palavras(nome)):[];
+ const prefixos=escopo.filter(p=>prefixoNomePix(nome,p.nome)&&!(p.aliasesImportacaoPix||[]).some(a=>normalizar(a.nome)===nome&&normalizar(a.filial)!==normalizar(p.filial)));
+ const fortes=exatos.length?exatos:variantes.length?variantes:prefixos;
+ const compativeis=fortes.filter(p=>cargoTipo(p.cargo)===linha.tipo||linha.tipo==='nps');
+ // Nunca escolher automaticamente entre homônimos ou cargos de setores diferentes.
+ const candidatos=exatos.length?exatos:compativeis;
+ const partes=tokensNomePix(nome),sugestoes=escopo.filter(p=>fortes.includes(p)||(partes[0]===tokensNomePix(p.nome)[0]&&partes.filter(t=>t.length>2&&tokensNomePix(p.nome).some(v=>v.startsWith(t)||t.startsWith(v))).length>=2));
+ return {candidatos,variacao:!exatos.length,metodo:exatos.length?'exato':variantes.length?'mesmas-palavras':prefixos.length?'abreviado':'nenhum',sugestoes,incompativel:fortes.length>0&&!compativeis.length};
+}
+export function opcoesVinculoPix(linha,participantes){
+ const r=candidatosNomeImportacaoPix(linha,participantes),ids=new Set(r.sugestoes.map(p=>String(p.id)));
+ return participantes.filter(ativoImportacaoPix).map(p=>({...p,sugerido:ids.has(String(p.id)),compativel:cargoTipo(p.cargo)===linha.tipo})).sort((a,b)=>Number(b.sugerido)-Number(a.sugerido)||Number(b.compativel)-Number(a.compativel)||a.nome.localeCompare(b.nome,'pt-BR')||a.filial.localeCompare(b.filial,'pt-BR'));
 }
 function consolidarPeriodoPix(documentos, participantes, nucleos=[], vinculos={}, excluidos=new Set()) {
  const periodos=new Set(documentos.map(d=>d.inicio+'|'+d.fim));if(periodos.size>1)throw Error('Importe documentos do mesmo período. Os arquivos atuais têm datas diferentes.');
@@ -83,14 +99,14 @@ function consolidarPeriodoPix(documentos, participantes, nucleos=[], vinculos={}
   const key=`${di}:${r.indiceRevisao??ri}`,correspondencia=candidatosNomeImportacaoPix(r,participantes),candidatos=correspondencia.candidatos;
   const manual=vinculos[key];if(manual==='__ignorar__'){ignorados.push({...r,key,motivo:'Fora da campanha, confirmado na conferência.'});return;}if(candidatos.length&&candidatos.every(p=>!ativoImportacaoPix(p))&&!manual){ignorados.push({...r,key,motivo:'Cadastro inativo: não será importado.'});return;}const p=manual?ativos.find(p=>String(p.id)===String(manual)):candidatos.length===1&&ativoImportacaoPix(candidatos[0])?candidatos[0]:null;
   if(!p&&Number.isFinite(r.realizado)&&r.realizado<=0){ignorados.push({...r,key,motivo:'Sem movimento no relatório (realizado zerado ou negativo): não será considerado dia trabalhado.'});return;}
-  if(!p){pendencias.push({...r,key,motivo:candidatos.length?'Nome presente em mais de uma filial. Selecione o cadastro correto.':'Nome não localizado. Selecione o cadastro ou deixe fora da importação.'});return;}
+  if(!p){pendencias.push({...r,key,motivo:correspondencia.incompativel?'Nome identificado, mas o cargo cadastrado pertence a outro setor. Confira o relatório e o cargo na Base de participantes.':candidatos.length?'Nome presente em mais de uma filial. Selecione o cadastro correto.':'Nome não localizado. Selecione o cadastro ou deixe fora da importação.'});return;}
   if(excluidos.has(String(p.id))){ignorados.push({...r,key,motivo:'Removido deste lote de importação.'});return;}
   const cargo=cargoTipo(p.cargo);
   if(cargo!==r.tipo){ignorados.push({...r,key,motivo:`Cargo cadastrado: ${p.cargo}. Esta linha não pertence a este setor.`});return;}
   const identidade=[p.id,r.tipo,r.inicio,r.fim].join('|');
   if(vistos.has(identidade))throw Error(`Linha duplicada para ${p.nome}. Remova o documento repetido.`);vistos.add(identidade);
   if(Number.isFinite(r.realizado)&&r.realizado<=0){semMovimento.push({...r,filial:p.filial});ignorados.push({...r,key,nome:p.nome,filial:p.filial,motivo:'Sem movimento no relatório (realizado zerado ou negativo): não será considerado dia trabalhado.'});return;}
-  individuais.push({...r,key,funcionarioId:p.id,nome:p.nome,filial:p.filial,cargo:p.cargo,dn:p.dn,origem:'Individual',vinculoNome:manual?'manual':nomeAliasImportacaoPix(p,r.nome,r.tipo)?'salvo':correspondencia.variacao?'mesmas-palavras':'exato',arquivosDetalhes:[{nome:r.arquivo,pagina:r.pagina,tipo:r.formatoFonte==='imagem'?'imagem':'pdf'}],arquivos:r.arquivo?[r.arquivo]:[],fontes:[r.nome],completo:true});
+  individuais.push({...r,key,funcionarioId:p.id,nome:p.nome,filial:p.filial,cargo:p.cargo,dn:p.dn,origem:'Individual',vinculoNome:manual?'manual':nomeAliasImportacaoPix(p,r.nome,r.tipo)?'salvo':correspondencia.metodo==='abreviado'?'abreviado':correspondencia.variacao?'mesmas-palavras':'exato',arquivosDetalhes:[{nome:r.arquivo,pagina:r.pagina,tipo:r.formatoFonte==='imagem'?'imagem':'pdf'}],arquivos:r.arquivo?[r.arquivo]:[],fontes:[r.nome],completo:true});
  }));
  const saida=[...individuais];const cobertura=[...individuais,...semMovimento];const filiais=new Set(cobertura.map(r=>normalizar(r.filial)));
  for(const p of ativos){
