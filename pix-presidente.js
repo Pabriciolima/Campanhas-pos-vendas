@@ -1,4 +1,4 @@
-import {criarPreferenciasImportacaoPix} from './pix-importacao-preferencias.js?v=20261203-excluir16';
+import {criarPreferenciasImportacaoPix} from './pix-importacao-preferencias.js?v=20261204-revisao20';
 import {criarEvidenciasImportacaoPix} from './pix-importacao-evidencias.js?v=20261204-multidias19';
 import {criarConfirmadorPix,localizarConflitosPix} from './pix-importacao-lote.js?v=20261204-multidias19';
 import {aplicarStatusAuditoriaPix,registrarAuditoriaStatusPix} from './pix-auditoria-status.js?v=20261103-audit10';
@@ -5659,7 +5659,7 @@ function refletirPreferenciaImportacaoPix(p){
  return {filiais:FILIAIS_PIX.map(f=>f.unidade),participantes:participantesPix().map(p=>({...p,usaNps:cargoUsaNpsPix(p.cargo)})),nucleos:PIX_NUCLEOS_GESTORES.map(n=>({...n,filiais:[...n.filiais]}))};
 }
 window.salvarVinculoImportacaoPix=async(p,alias)=>refletirPreferenciaImportacaoPix(await preferenciasImportacaoPix.vincular(p,alias));
-window.inativarParticipanteImportacaoPix=async p=>refletirPreferenciaImportacaoPix(await preferenciasImportacaoPix.inativar(p));
+window.inativarParticipanteImportacaoPix=async (p,alias)=>refletirPreferenciaImportacaoPix(await preferenciasImportacaoPix.inativar(p,alias));
 
 window.excluirNomeApuracoesImportacaoPix=async dados=>{const p=await preferenciasImportacaoPix.excluirNome(dados);return {...refletirPreferenciaImportacaoPix(p),exclusaoNomeId:p.id};};
 

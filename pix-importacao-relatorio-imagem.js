@@ -1,4 +1,5 @@
-import {analisarPaginas,normalizar,numeroBR,tipoTituloRelatorioPix} from './pix-importacao-core.js?v=20261203-balcao11';
+import {linhaRevisaoExcluidaPix} from './pix-importacao-revisao-core.js?v=20261204-revisao20';
+import {analisarPaginas,normalizar,numeroBR,tipoTituloRelatorioPix} from './pix-importacao-core.js?v=20261204-revisao20';
 import {carregarLeitorOcrPix} from './pix-importacao-nps-imagem.js?v=20261202-print6';
 export function tipoRelatorioPix(file){
  if(file.size>15*1024*1024)throw Error('Selecione PDF ou print de até 15 MB por arquivo.');
@@ -119,12 +120,15 @@ export async function lerPrintRelatorioPix(file,informar=()=>{}){
 
 export function concluirRevisaoPrintPix(doc){
  const r=doc.revisaoImagem;if(!r)return doc;
- const pendente=r.rows.some(row=>r.indices.some(i=>numeroBR(row[i])===null));
+ const ativas=r.rows.map((row,index)=>({row,index})).filter(v=>!linhaRevisaoExcluidaPix(r,v.index));
+ const pendente=ativas.some(({row})=>r.indices.some(i=>numeroBR(row[i])===null));
  doc.leituraPendente=pendente;
  if(pendente){doc.linhas=[];return doc;}
- const resultado=analisarPaginas(paginasRelatorioImagemPix(r.titulo,r.cabecalhos,r.rows,r.grade),doc.arquivo);
- const formato=doc.formatoFonte;Object.assign(doc,resultado,{formatoFonte:formato==='pdf-visual'?'pdf-visual':'imagem'});doc.linhas.forEach((l,i)=>{l.formatoFonte=doc.formatoFonte==='pdf-visual'?'pdf-visual':'imagem';if(r.paginasOrigem)l.pagina=r.paginasOrigem[i];});return doc;
+ if(!ativas.length){doc.linhas=[];return doc;}
+ const resultado=analisarPaginas(paginasRelatorioImagemPix(r.titulo,r.cabecalhos,ativas.map(v=>v.row),r.grade),doc.arquivo);
+ const formato=doc.formatoFonte;Object.assign(doc,resultado,{formatoFonte:formato==='pdf-visual'?'pdf-visual':'imagem'});doc.linhas.forEach((l,i)=>{l.indiceRevisao=ativas[i].index;l.formatoFonte=doc.formatoFonte==='pdf-visual'?'pdf-visual':'imagem';if(r.paginasOrigem)l.pagina=r.paginasOrigem[ativas[i].index];});return doc;
 }
+
 
 
 

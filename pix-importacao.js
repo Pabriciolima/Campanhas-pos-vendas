@@ -1,13 +1,14 @@
+import {atualizarInativosRevisaoPix,linhaRevisaoExcluidaPix,removerLinhaRevisaoPix} from './pix-importacao-revisao-core.js?v=20261204-revisao20';
 import {aplicarOsImportacaoPix,preencherOsSalvaPix,chaveOsImportacaoPix,usaOsImportacaoPix} from './pix-importacao-os-core.js?v=20261203-os-tecnico17';
 import {lerPdfVisualPix,extrairTextoOuVisualPix} from './pix-importacao-pdf-visual.js?v=20261203-preferencias13';
 import {instalarEntradaNpsPix} from './pix-importacao-nps-entrada.js?v=20261202-colar7';
-import {lerPrintRelatorioPix,tipoRelatorioPix,concluirRevisaoPrintPix} from './pix-importacao-relatorio-imagem.js?v=20261203-preferencias13';
+import {lerPrintRelatorioPix,tipoRelatorioPix,concluirRevisaoPrintPix} from './pix-importacao-relatorio-imagem.js?v=20261204-revisao20';
 import {resumirNpsSemanaPix} from './pix-importacao-nps-semana.js?v=20261117-aviso1';
 import {criarMiniaturasPix,renderizarCartoesPix} from './pix-importacao-miniaturas.js?v=20261203-preferencias13';
 import {escolherVersoesImportacaoPix} from './pix-importacao-comparacao.js?v=20261204-data18';
 import {lerImagemNps,lerImagemNpsGeral} from './pix-importacao-nps-imagem.js?v=20261203-nps-cabecalho15';
 import {vincularNps,aplicarNpsImportacao,percentualNpsImportacao,filiaisDestinoNpsGeral,filtrarNpsGeralImportacao} from './pix-importacao-nps-core.js?v=20261203-nps-cabecalho15';
-import {analisarPaginas,consolidar,cargoTipo,normalizar,ativoImportacaoPix} from './pix-importacao-core.js?v=20261204-multidias19';
+import {analisarPaginas,consolidar,cargoTipo,normalizar,ativoImportacaoPix,candidatosNomeImportacaoPix} from './pix-importacao-core.js?v=20261204-revisao20';
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const moeda=n=>n==null?'—':n.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
@@ -119,12 +120,13 @@ async function importar(files){
 function renderRevisaoPrintPix(){
  const target=$('#pin-print-revisao');if(!target)return;
  target.innerHTML=documentos.map((d,di)=>{const r=d.revisaoImagem;if(!r)return '';
- return `<section class="pin-group"><h3>Conferência da leitura · ${esc(d.arquivo)}</h3><p>${d.leituraPendente?'Algumas células precisam de revisão antes de importar.':'Valores preenchidos automaticamente. Confira os nomes e os valores antes de confirmar.'} ${d.preview?`<a href="${esc(d.preview)}" target="_blank" rel="noopener">Ampliar print original</a>`:''}</p><div class="pin-table-wrap"><table><thead><tr><th>Colaborador</th>${r.labels.map(l=>`<th>${esc(l)}</th>`).join('')}</tr></thead><tbody>${r.rows.map((row,ri)=>`<tr><td><input type="text" aria-label="Nome do colaborador no print" data-pin-print-doc="${di}" data-pin-print-row="${ri}" data-pin-print-col="0" value="${esc(row[0])}"></td>${r.indices.map((c,k)=>`<td><input type="text" inputmode="decimal" aria-label="${esc(r.labels[k])} de ${esc(row[0])}" data-pin-print-doc="${di}" data-pin-print-row="${ri}" data-pin-print-col="${c}" value="${esc(row[c]||'')}" placeholder="Confira no print" ${row[c]?'':'aria-invalid="true"'}>${!row[c]?'<small class="pin-pending">Leitura incerta · informe o valor do print</small>':''}</td>`).join('')}</tr>`).join('')}</tbody></table></div></section>`;
+ return `<section class="pin-group"><h3>Conferência da leitura · ${esc(d.arquivo)}</h3><p>${d.leituraPendente?'Algumas células precisam de revisão antes de importar.':'Valores preenchidos automaticamente. Confira os nomes e os valores antes de confirmar.'} ${d.preview?`<a href="${esc(d.preview)}" target="_blank" rel="noopener">Ampliar print original</a>`:''}</p><div class="pin-table-wrap"><table><thead><tr><th>Colaborador</th>${r.labels.map(l=>`<th>${esc(l)}</th>`).join('')}<th>Ações</th></tr></thead><tbody>${r.rows.map((row,ri)=>{const inativo=(r.inativosImportacao||[]).includes(ri),fora=linhaRevisaoExcluidaPix(r,ri);return `<tr class="${fora?'pin-review-excluded':''}"><td><input type="text" aria-label="Nome do colaborador no print" data-pin-print-doc="${di}" data-pin-print-row="${ri}" data-pin-print-col="0" value="${esc(row[0])}" ${fora?'disabled':''}>${fora?`<small>${inativo?'Cadastro Inativo · ignorado nas próximas importações':'Removido somente deste lote'}</small>`:''}</td>${r.indices.map((c,k)=>`<td><input type="text" inputmode="decimal" aria-label="${esc(r.labels[k])} de ${esc(row[0])}" data-pin-print-doc="${di}" data-pin-print-row="${ri}" data-pin-print-col="${c}" value="${esc(row[c]||'')}" placeholder="Confira no print" ${fora?'disabled':row[c]?'':'aria-invalid="true"'}>${!fora&&!row[c]?'<small class="pin-pending">Leitura incerta · informe o valor do print</small>':''}</td>`).join('')}<td>${inativo?'<span class="pin-review-inactive">Inativo</span>':`<button type="button" class="pin-remove" data-pin-print-${fora?'restaurar':'remover'}="${di}:${ri}" aria-label="${fora?'Restaurar':'Excluir'} ${esc(row[0])} da conferência">${fora?'↶ Restaurar':'<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg> Excluir'}</button>`}</td></tr>`;}).join('')}</tbody></table></div></section>`;
  }).join('');
 }
+
 function recalcular(){
  salvo=false;$('#pin-conferido').checked=false;
- documentos.forEach(concluirRevisaoPrintPix);renderRevisaoPrintPix();
+ documentos.forEach(d=>{atualizarInativosRevisaoPix(d,base?.participantes||[]);concluirRevisaoPrintPix(d);});renderRevisaoPrintPix();
  if(documentos.some(d=>d.leituraPendente)){
   resultado=null;for(const id of ['pin-resultados','pin-indicadores','pin-pendencias','pin-removidos','pin-os-importacao'])$('#'+id).replaceChildren();
   status('Print lido. Confira os valores pendentes na tabela acima para continuar.');atualizarAcoes();return;
@@ -235,7 +237,7 @@ async function memorizarVinculoPix(key,id,nps=false){
  const links=nps?npsLinks:vinculos;
  if(id==='__inativar_nome__'&&!nps){await excluirNomeSemVinculoPix(key);return;}
  if(!id||id==='__ignorar__'){links[key]=id;recalcular();return;}
- const [di,ri]=key.split(':').map(Number),linha=(nps?npsDocs:documentos)[di]?.linhas?.[ri],p=base.participantes.find(p=>String(p.id)===String(id)&&ativoImportacaoPix(p));
+ const [di,ri]=key.split(':').map(Number),linha=nps?npsDocs[di]?.linhas?.[ri]:(documentos[di]?.linhas?.find(l=>l.indiceRevisao===ri)||documentos[di]?.linhas?.[ri]),p=base.participantes.find(p=>String(p.id)===String(id)&&ativoImportacaoPix(p));
  if(!linha||!p){status('Cadastro inválido ou inativo. Atualize a base antes de vincular.',true);recalcular();return;}
  if(typeof window.salvarVinculoImportacaoPix!=='function'){status('Atualize a página para salvar o vínculo compartilhado.',true);return;}
  ocupado=true;fase='vinculo';atualizarAcoes();status('Salvando vínculo de '+linha.nome+' em '+p.filial+'…');
@@ -258,15 +260,37 @@ function escolherRemocaoPix(p){
   d.append(h,info,texto,actions);d.addEventListener('cancel',e=>{e.preventDefault();fechar('cancelar');});document.body.append(d);d.showModal();actions.children[1].focus();
  });
 }
-async function inativarCadastroPix(p){
+async function inativarCadastroPix(p,alias){
  if(typeof window.inativarParticipanteImportacaoPix!=='function'){status('Atualize a página para inativar o cadastro.',true);return;}
  ocupado=true;fase='inativacao';atualizarAcoes();status('Inativando '+p.nome+' em '+p.filial+'…');
- try{base=await window.inativarParticipanteImportacaoPix(p);for(const links of [vinculos,npsLinks])for(const [key,id] of Object.entries(links))if(String(id)===String(p.id))delete links[key];excluidos.delete(String(p.id));recalcular();status(p.nome+' está Inativo em '+p.filial+'. Não será importado novamente; o histórico foi preservado.');}
+ try{base=await window.inativarParticipanteImportacaoPix(p,alias);for(const links of [vinculos,npsLinks])for(const [key,id] of Object.entries(links))if(String(id)===String(p.id))delete links[key];excluidos.delete(String(p.id));recalcular();status(p.nome+' está Inativo em '+p.filial+'. Não será importado novamente; o histórico foi preservado.');}
  catch(e){status('Não foi possível inativar: '+e.message+'. O cadastro não foi removido deste lote.',true);}
  finally{ocupado=false;fase='';atualizarAcoes();}
 }
-async function excluirNomeSemVinculoPix(key){
- const [di,ri]=key.split(':').map(Number),linha=documentos[di]?.linhas?.[ri];if(!linha)return;
+async function escolherCadastroRevisaoPix(nome,tipo){
+ return new Promise(resolve=>{
+  const d=document.createElement('dialog');d.className='pin-preference-dialog';d.setAttribute('aria-label','Identificar cadastro para inativação');
+  const h=document.createElement('h2');h.textContent='Confirme o colaborador e a filial';const info=document.createElement('p');info.textContent='Nome lido: '+nome+'. Se o relatório cortou o nome, selecione o cadastro completo. Apenas esse cadastro será inativado.';
+  const select=document.createElement('select');select.setAttribute('aria-label','Cadastro e filial para inativar');select.add(new Option('Selecione o cadastro…',''));for(const p of base.participantes.filter(p=>ativoImportacaoPix(p)&&cargoTipo(p.cargo)===tipo))select.add(new Option(p.nome+' · '+p.filial,String(p.id)));
+  const actions=document.createElement('div');actions.className='pin-preference-actions';const fim=v=>{d.close();d.remove();resolve(v);};
+  const cancelar=document.createElement('button');cancelar.textContent='Cancelar';cancelar.type='button';cancelar.onclick=()=>fim(null);
+  const sem=document.createElement('button');sem.textContent='Nome sem cadastro';sem.type='button';sem.onclick=()=>fim('__sem_cadastro__');
+  const confirmar=document.createElement('button');confirmar.textContent='Confirmar cadastro e inativar';confirmar.type='button';confirmar.disabled=true;select.onchange=()=>confirmar.disabled=!select.value;confirmar.onclick=()=>{if(select.value)fim(select.value);};
+  d.addEventListener('cancel',e=>{e.preventDefault();fim(null);});actions.append(cancelar,sem,confirmar);d.append(h,info,select,actions);document.body.append(d);d.showModal();select.focus();
+ });
+}
+async function removerRevisaoPix(key,remover){
+ if(ocupado||salvo)return;const [di,ri]=key.split(':').map(Number),doc=documentos[di],r=doc?.revisaoImagem;if(!r?.rows[ri])return;
+ if(!remover){removerLinhaRevisaoPix(doc,ri,false);recalcular();return;}
+ const nome=String(r.rows[ri][0]||'').trim(),linha={nome,tipo:doc.tipo};
+ const candidatos=candidatosNomeImportacaoPix(linha,base.participantes).candidatos.filter(ativoImportacaoPix);let p=candidatos.length===1?candidatos[0]:null;
+ const acao=await escolherRemocaoPix(p||{nome,filial:'Filial a confirmar'});if(acao==='cancelar')return;
+ if(acao==='lote'){removerLinhaRevisaoPix(doc,ri);recalcular();return;}
+ if(!p){const id=await escolherCadastroRevisaoPix(nome,doc.tipo);if(!id)return;if(id==='__sem_cadastro__'){await excluirNomeSemVinculoPix(key,linha);return;}p=base.participantes.find(p=>String(p.id)===id);if(!p)return;}
+ await inativarCadastroPix(p,{nome,tipo:doc.tipo});
+}
+async function excluirNomeSemVinculoPix(key,override){
+ const [di,ri]=key.split(':').map(Number),linha=override||documentos[di]?.linhas?.find(l=>l.indiceRevisao===ri)||documentos[di]?.linhas?.[ri];if(!linha)return;
  const filiais=base.filiais||[...new Set(base.participantes.map(p=>p.filial).filter(Boolean))];
  const filial=await new Promise(resolve=>{
   const d=document.createElement('dialog');d.className='pin-preference-dialog';d.setAttribute('aria-labelledby','pin-excluir-nome-titulo');
@@ -310,6 +334,8 @@ function iniciar(){
  area.addEventListener('click',async e=>{
   const geral=e.target.closest('[data-pin-nps-geral]');if(geral&&!ocupado){const r=npsLidos.find(r=>r.key===geral.dataset.pinNpsGeral);if(r&&r.vinculado&&!r.erro){if(typeof window.conferirNpsFilialImportacao!=='function'){status('Atualize a página para abrir a conferência do NPS geral.',true);return;}Promise.resolve(window.conferirNpsFilialImportacao({filial:geral.dataset.pinNpsFilial||r.filial,competencia:r.competencia,meta:r.meta,realizado:r.realizado,semana:Number($('#pin-semana').value),origem:r.origem})).catch(e=>status(e.message,true));}return;}
   if(ocupado||salvo)return;
+  const removerPrint=e.target.closest('[data-pin-print-remover]'),restaurarPrint=e.target.closest('[data-pin-print-restaurar]');
+  if(removerPrint||restaurarPrint){const key=(removerPrint||restaurarPrint).dataset[removerPrint?'pinPrintRemover':'pinPrintRestaurar'];await removerRevisaoPix(key,!!removerPrint);return;}
   const removerNps=e.target.closest('[data-pin-nps-remover]'),restaurarNps=e.target.closest('[data-pin-nps-restaurar]');
   if(removerNps||restaurarNps){
    const key=(removerNps||restaurarNps).dataset[removerNps?'pinNpsRemover':'pinNpsRestaurar'];
