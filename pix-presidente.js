@@ -3157,10 +3157,10 @@ function montarTabelaResultadosPix(
               <td><strong>${protegerHtml(resultado.nome)}</strong></td>
               <td>${protegerHtml(resultado.cargo)}</td>
               <td>${indicadorPixTexto(resultado)}</td>
-              <td>${pixMoeda(resultado.bonusBase)}</td>
-              <td>${pixMoeda(resultado.bonusFaixa)}</td>
-              <td>${pixMoeda(resultado.bonusNps)}</td>
-              <td class="pix-penalty">
+              <td><span style="color:${pixNumero(resultado.bonusBase)>0?'#15803d':'#dc2626'};font-weight:650">${pixMoeda(resultado.bonusBase)}</span></td>
+              <td><span style="color:${pixNumero(resultado.bonusFaixa)>0?'#15803d':'#dc2626'};font-weight:650">${pixMoeda(resultado.bonusFaixa)}</span></td>
+              <td><span style="color:${pixNumero(resultado.bonusNps)>0?'#15803d':'#dc2626'};font-weight:650">${pixMoeda(resultado.bonusNps)}</span></td>
+              <td class="pix-penalty" style="color:${pixNumero(resultado.penalidade)!==0?'#dc2626':'var(--monaco-muted,#64748b)'} !important">
                 ${pixMoeda(resultado.penalidade)}
               </td>
               <td><strong>${pixMoeda(resultado.bonusFinal)}</strong></td>
