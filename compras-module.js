@@ -1,5 +1,5 @@
 import {avaliarCarroParado,aplicarCarroParado} from './compras-carro-parado.js?v=20261207-carro1';
-import {instalarCarroParadoCompras} from './compras-carro-parado-ui.js?v=20261207-carro1';
+import {instalarCarroParadoCompras} from './compras-carro-parado-ui.js?v=20261207-carro2';
 import {autenticarModulo} from './modulos-edge.js';
 import {fatorLideranca,calcularLiderancaCompras} from "./compras-lideranca.js?v=20261109-ricardo-x2";
 import {calcularCoberturaCasa,metaCoberturaCasa,lerCoberturaEstoque,ehPlanilhaCobertura,formatarCobertura} from "./compras-cobertura.js?v=20261030-metas";
