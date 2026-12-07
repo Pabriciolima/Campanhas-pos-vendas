@@ -327,7 +327,24 @@
 <link rel="stylesheet" href="./pix-importacao.css?v=20261204-erro24">
 <link rel="stylesheet" href="./diretoria/diretoria.css?v=20261203-apms-beneficiarios">
 <link rel="stylesheet" href="./funilaria-module.css?v=20261203" /><link rel="stylesheet" href="./pix-importacao-preferencias.css?v=20261203-excluir16" /><link rel="stylesheet" href="./pix-layout-legivel.css?v=20261204-legivel33"><link rel="stylesheet" href="./oficina-importacao.css?v=20261204-oficina35"><link rel="stylesheet" href="./compras-carro-parado.css?v=20261207-carro2"><link rel="stylesheet" href="./compras-bi.css?v=20261207-layout9">
-</head>
+<style media="screen">
+#pixTabelaLancamentos .pix-performance{display:grid;gap:10px;padding:14px;border:1px solid #8796a344;border-radius:12px;background:rgba(127,145,160,.06);width:100%;box-sizing:border-box}
+#pixTabelaLancamentos .pix-performance-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 16px}
+#pixTabelaLancamentos .pix-performance-grid div{display:grid;gap:4px;min-width:0}
+#pixTabelaLancamentos .pix-performance small{font-size:11px;opacity:.85}
+#pixTabelaLancamentos .pix-performance-grid strong{font-size:clamp(13px,1.3vw,19px);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#pixTabelaLancamentos .pix-progress-label{display:flex;justify-content:space-between;gap:8px;font-size:12px}
+#pixTabelaLancamentos .pix-progress-track{height:7px;border-radius:99px;background:#8796a333;overflow:hidden}
+#pixTabelaLancamentos .pix-progress-track i{display:block;height:100%;border-radius:99px}
+#pixTabelaLancamentos .pix-original-indicators{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:12px;line-height:1.5}
+#pixTabelaLancamentos .pix-indicator-detail:has(.pix-performance) .pix-original-indicators>strong:first-child,#pixTabelaLancamentos .pix-indicator-detail:has(.pix-performance) .pix-original-indicators>span:nth-child(2),#pixTabelaLancamentos .pix-indicator-detail:has(.pix-performance) .pix-original-indicators>span:nth-child(3){display:none}
+#pixTabelaLancamentos .pix-indicator-detail{display:grid!important;gap:12px!important}
+#pixTabelaLancamentos tr:not(:has(td.empty)){border-radius:16px!important;border:1px solid #8796a344!important;padding:16px!important;gap:12px!important}
+#pixTabelaLancamentos td[data-label="Total"] strong{font-size:23px!important;color:#16a34a!important;font-variant-numeric:tabular-nums}
+#pixTabelaLancamentos td[data-label="Ações"] .actions{display:flex!important;justify-content:flex-end;gap:8px;background:transparent!important;padding:4px!important}
+#pixTabelaLancamentos td[data-label="Ações"] button{border:1px solid #8796a355!important;border-radius:9px!important;min-width:36px;min-height:36px}
+@media(max-width:600px){#pixTabelaLancamentos tr:not(:has(td.empty)){padding:10px!important;gap:8px!important}#pixTabelaLancamentos .pix-performance-grid{gap:8px} }
+</style></head>
 
             <body>
 <a class="skip-to-content" href="#conteudoPrincipal">Ir para o conteúdo</a>
@@ -1207,7 +1224,7 @@
 <script src="./performance-vendors.js?v=20261127-dir-native-print1"></script>
               <script src="./alerts-premium.js?v=20260716-01"></script>
               <script type="module" src="./script.js?v=20261207-oficina-gatilho37"></script>
-              <script type="module" src="./pix-presidente.js?v=20261207-meta-ajustada70"></script>
+              <script type="module" src="./pix-presidente.js?v=20261207-card-premium"></script>
               <script type="module" src="./pix-importacao.js?v=20261204-equipe31"></script>
               <script type="module" src="./importacao-funcionarios.js?v=20261022-agua-boa-4774"></script>
               <script src="./pix-historico-individual.js?v=20261021-filtros-historico-v1"></script>
