@@ -1,4 +1,4 @@
-import {analisarOsCompras,escopoOsCompras} from './compras-os.js?v=20261030-fiat';
+import {analisarOsCompras,escopoOsCompras} from './compras-os.js?v=20261207-os10';
 const norm=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/[^A-Z0-9]+/g,' ').trim();
 export function montarLoteOs(planilhas){
  if(!planilhas.length)throw Error('Selecione ao menos uma planilha de O.S.');

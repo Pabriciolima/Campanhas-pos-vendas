@@ -24,7 +24,7 @@ export function calcularOsResponsavel(casas,meta=10){
  const validas=casas.filter(c=>typeof c.controleOs==='number'&&Number.isFinite(c.controleOs)&&c.controleOs>=0&&c.controleOs<=100);
  const completo=casas.length>0&&validas.length===casas.length;
  const media=validas.length?validas.reduce((n,c)=>n+c.controleOs,0)/validas.length:null;
- return {media,completo,filiaisInformadas:validas.length,filiaisEsperadas:casas.length,atingiu:completo&&media<=meta};
+ return {media,completo,filiaisInformadas:validas.length,filiaisEsperadas:casas.length,atingiu:validas.length>0&&media<=meta};
 }
 export function rankingMotivosOs(registros){
  const motivos=new Map();let total=0;
