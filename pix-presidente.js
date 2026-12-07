@@ -2569,6 +2569,12 @@ function pixCardsHtml(itens) {
 function indicadorPixTexto(resultado) {
   return `
     <div class="pix-indicator-detail">
+      ${resultado.regraDiaria && resultado.apuracaoDiaria ? (() => {
+        const d=resultado.apuracaoDiaria, meta=d.metaSemanalAjustada, realizado=resultado.realizadoSemanal;
+        const pct=meta>0?realizado/meta*100:(resultado.semMeta?0:100);
+        return `<section class="pix-performance"><div class="pix-performance-grid"><div><small>Meta ajustada</small><strong>${pixMoeda(meta)}</strong></div><div><small>Realizado</small><strong>${pixMoeda(realizado)}</strong></div><div><small>Meta original</small><b>${pixMoeda(resultado.metaSemanal)}</b></div><div><small>Saldo anterior</small><b>${pixMoeda(d.saldoInicial)}</b></div></div><div class="pix-progress-label"><span>Atingimento ajustado</span><b>${pixPct(pct)}</b></div><div class="pix-progress-track"><i style="width:${Math.max(0,Math.min(100,pct))}%;background:${d.atingiuAcumulado?'#16a34a':'#d97706'}"></i></div><small>${d.diasAtingidos}/${d.quantidadeDias} dias atingidos · ${d.atingiuAcumulado?(d.todosDiasAtingidos?'Base integral':'Base de 70%'):'Meta ajustada não atingida'}</small></section>`;
+      })() : ''}
+      <div class="pix-original-indicators">
       <strong>
         Meta: ${pixMoeda(resultado.metaSemanal)}
       </strong>
@@ -2661,7 +2667,7 @@ function indicadorPixTexto(resultado) {
           : ""
       }
       ${resultado.exigeNpsUnidade ? `<span class="pix-nps-unidade-indicador"><b>NPS geral da filial:</b> ${mensagemNpsUnidade(resultado.npsUnidade)}</span>` : ""}
-    </div>
+    </div></div>
   `;
 }
 
