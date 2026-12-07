@@ -1922,6 +1922,7 @@ window.produtivosLancamentos = {
 };
 
 const OFICINA_NOVA_VIGENCIA = "2026-12";
+const OFICINA_GATILHO_VIGENCIA = "2026-11";
 const OFICINA_META_FATURAMENTO = 69900;
 const OFICINA_GATILHO_FATURAMENTO = 48930;
 
@@ -1929,7 +1930,7 @@ function versaoRegraOficina(competencia) {
   const valor = String(competencia || "").slice(0, 7);
   return valor >= OFICINA_NOVA_VIGENCIA
     ? "2026.12"
-    : "LEGADO";
+    : valor >= OFICINA_GATILHO_VIGENCIA ? "2026.11-gatilho" : "LEGADO";
 }
 
 function usaRegraOficina202612(competencia) {
@@ -2454,8 +2455,11 @@ function calcularLancamento(
         base.competencia
       );
 
+    const exigeFaturamentoMinimo =
+      String(base.competencia || "").slice(0, 7) >= OFICINA_GATILHO_VIGENCIA;
+
     const atingiuFaturamentoMinimo =
-      !regraOficinaNova ||
+      !exigeFaturamentoMinimo ||
       numero(base.faturamento) >=
         OFICINA_GATILHO_FATURAMENTO;
 
@@ -2467,8 +2471,8 @@ function calcularLancamento(
 
     /*
      * REGRA DE VIGÊNCIA:
-     * - até 2026-11: preserva integralmente a regra histórica;
-     * - a partir de 2026-12: Campanha da Oficina exige também
+     * - até 2026-10: preserva a regra histórica;
+     * - a partir de 2026-11: Campanha da Oficina exige também
      *   faturamento mínimo de R$ 48.930,00.
      * A meta cheia de R$ 69.900,00 é mantida como referência
      * gerencial, sem substituir o gatilho de habilitação.
@@ -2479,7 +2483,7 @@ function calcularLancamento(
         : null;
 
     base.gatilhoFaturamento =
-      regraOficinaNova
+      exigeFaturamentoMinimo
         ? OFICINA_GATILHO_FATURAMENTO
         : null;
 
