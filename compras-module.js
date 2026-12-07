@@ -1,3 +1,4 @@
+import {renderizarBiCompras} from './compras-bi.js?v=20261207-bi6';
 import {ehHistoricoPrevencao,lerHistoricoPrevencao,calcularPrevencaoCasa} from './compras-prevencao-core.js?v=20261207-prevencao5';
 import {avaliarCarroParado,aplicarCarroParado,casaDieselCarro} from './compras-carro-parado.js?v=20261207-rateio4';
 import {instalarCarroParadoCompras} from './compras-carro-parado-ui.js?v=20261207-rateio4';
@@ -3944,9 +3945,7 @@ function htmlPaginas() {
     >
       ${htmlTopbar("Visão geral de Compras", true)}
       <p class="cmp-overview-intro">Acompanhe os ganhos do mês e o desempenho da equipe em cada indicador.</p>
-      <div id="comprasDashboardKpis" class="compras-kpis cmp-overview-kpis"></div>
-      <section class="cmp-overview-section" aria-labelledby="cmpOverviewIndicadores"><header><div><small>RESULTADO DA CAMPANHA</small><h2 id="cmpOverviewIndicadores">Resultado por indicador</h2></div></header><div id="comprasResumoIndicadores" class="cmp-overview-metrics"></div></section>
-      <section class="compras-panel cmp-overview-team"><header class="compras-panel-header"><div><small>EQUIPE</small><h3>Bonificação por colaborador</h3><p>Ordenado pelo total apurado. Consulte os cálculos por casa na apuração.</p></div><button type="button" class="compras-btn compras-btn-light" data-compras-nav="apuracao">Abrir apuração</button></header><div id="comprasRanking" class="compras-table-wrap" role="region" aria-label="Bonificação por colaborador" tabindex="0"></div></section>
+      <div id="comprasBiDashboard"></div>
       <div class="cmp-overview-analysis"><h2>Análises complementares</h2><p>Abra somente a informação que deseja conferir.</p>
       <details class="cmp-analysis"><summary>Evolução da prevenção à obsolescência por casa</summary>${htmlAcompanhamentoObsolescencia()}</details>
       <details class="cmp-analysis"><summary>O.S. em aberto e ranking de justificativas</summary>${htmlRankingOsCompras()}</details></div>
@@ -4987,89 +4986,9 @@ function badgeIndicador(
 }
 
 function renderizarDashboard() {
-  const totalInvestido =
-    somar(
-      state.apuracao.map(item =>
-        item.bonusTotal
-      )
-    );
-
-  const comBonus = state.apuracao.filter(item => item.bonusTotal > 0).length;
-  const pendentes = state.apuracao.filter(item => (!item.derivada&&!item.carroParado?.completo) || !item.osCompleto || item.coberturaPendente || item.detalhesUnidades.some(casa => casa.obsolescenciaAnterior == null || casa.obsolescenciaAtual == null)).length;
-  $("#comprasDashboardKpis").innerHTML = `
-    <article class="compras-kpi cmp-overview-total"><span>Bonificação total apurada · inclui liderança</span><strong>${moeda(totalInvestido)}</strong><small>${competenciaBr(state.competencia)} · valores calculados até agora</small></article>
-    <article class="compras-kpi"><span>Colaboradores com bônus</span><strong>${comBonus}<small> / ${state.apuracao.length}</small></strong><small>Com valor apurado maior que zero</small></article>
-    <article class="compras-kpi"><span>Com dados pendentes</span><strong>${pendentes}</strong><small>Histórico, filiais de O.S. ou dados de cobertura.</small></article>`;
-
-  const totalA = somar(state.apuracao.map(item => item.casasAtingiramA));
-  const totalB = somar(state.apuracao.map(item => item.casasAtingiramB));
-
-  const totalObs =
-    somar(
-      state.apuracao.map(item =>
-        item.detalhesUnidades.filter(unidade =>
-          unidade.reduziuObsolescencia
-        ).length
-      )
-    );
-
-  const totalOs =
-    state.apuracao.filter(item =>
-      item.atingiuOs
-    ).length;
-
-  // O resumo agrega cada verba uma vez; ajustes permanecem no total individual.
-  $("#comprasResumoIndicadores").innerHTML = `
-    <article class="cmp-overview-metric"><span class="cmp-overview-symbol" aria-hidden="true">A/B</span><h3>Disponibilidade</h3><strong>${moeda(somar(state.apuracao.map(item=>item.bonusA+item.bonusB)))}</strong><p>Curva A ≥ 95% · Curva B ≥ 90%</p><dl><div><dt>Curva A</dt><dd>${totalA} avaliações · ${moeda(somar(state.apuracao.map(item=>item.bonusA)))}</dd></div><div><dt>Curva B</dt><dd>${totalB} avaliações · ${moeda(somar(state.apuracao.map(item=>item.bonusB)))}</dd></div></dl><small>Analista: ${moeda(politicaCompras({politica:"analista"},state.competencia).disponibilidadeA.bonus)} por curva. Assistente: ${moeda(politicaCompras({politica:"assistente"},state.competencia).disponibilidadeA.bonus)} por curva. Valores divididos entre as casas de cada responsável.</small></article>
-    <article class="cmp-overview-metric"><span class="cmp-overview-symbol" aria-hidden="true">−150</span><h3>Carro Parado</h3><strong>− ${moeda(somar(state.apuracao.map(p=>p.descontoCarroParadoAplicado||0)))}</strong><p>R$ 150 divididos entre as casas Diesel: cada casa acima de 30% desconta sua parcela.</p><small>${state.apuracao.filter(p=>!p.derivada&&!p.carroParado?.completo).length} colaborador(es) com medições pendentes. Todas as filiais Diesel precisam estar informadas. Fiat e Jeep não se aplicam. Não confundir com Perf%.</small></article><article class="cmp-overview-metric"><span class="cmp-overview-symbol" aria-hidden="true">H/N</span><h3>Prevenção à Obsolescência</h3><strong>${moeda(somar(state.apuracao.map(item=>item.bonusObsolescencia)))}</strong><p>${totalObs} avaliações com redução de valor em relação ao mês anterior</p><small>${moeda(politicaCompras({politica:"analista"},state.competencia).obsolescencia.bonusMaximo)} para analista e ${moeda(politicaCompras({politica:"assistente"},state.competencia).obsolescencia.bonusMaximo)} para assistente, divididos entre as casas. Sem histórico do mês anterior, não há bonificação.</small></article>
-    <article class="cmp-overview-metric"><span class="cmp-overview-symbol" aria-hidden="true">O.S.</span><h3>Aguardando Compras</h3><strong>${moeda(somar(state.apuracao.map(item=>item.bonusOs)))}</strong><p>${totalOs} colaboradores atingiram a meta</p><small>Analista: ${moeda(politicaCompras({politica:"analista"},state.competencia).controleOs.bonus)}. Assistente: ${moeda(politicaCompras({politica:"assistente"},state.competencia).controleOs.bonus)}, quando a média das casas é de até 10%, com todas as casas informadas.</small></article>${state.competencia>='2026-10'?`<article class="cmp-overview-metric"><span class="cmp-overview-symbol" aria-hidden="true">04</span><h3>Redução de cobertura</h3><strong>${moeda(somar(state.apuracao.map(p=>p.bonusCobertura)))}</strong><p>Analistas e assistentes: cobertura atual: Fiat ≤ 5,0; Diesel ≤ 4,0</p><small>R$ 300 por colaborador divididos entre suas casas. Comparação mensal para acompanhar a evolução.</small></article>`:''}`;
-
-  const ranking =
-    [...state.apuracao]
-      .sort(
-        (a, b) =>
-          b.bonusTotal -
-          a.bonusTotal ||
-          b.indicadoresAtingidos -
-          a.indicadoresAtingidos
-      );
-
-  $("#comprasRanking")
-    .innerHTML =
-      ranking.length
-        ? `
-          <table class="compras-table">
-            <thead>
-              <tr>
-                <th>#</th>
-                <th>Colaborador</th>
-                <th>Disponibilidade A/B</th><th>Prevenção à Obsolescência</th><th>O.S.</th><th>Cobertura</th><th>Total</th>
-              </tr>
-            </thead>
-
-            <tbody>
-              ${
-                ranking
-                  .map((item, indice) => `
-                    <tr>
-                      <td>${indice + 1}</td>
-                      <td><strong>${escapar(item.nome)}</strong></td>
-                      <td data-label="Disponibilidade A/B">${item.derivada?"Média × "+item.multiplicador:moeda(item.bonusA+item.bonusB)}</td><td data-label="Prevenção à Obsolescência">${moeda(item.bonusObsolescencia)}</td><td data-label="O.S.">${moeda(item.bonusOs)}</td><td data-label="Cobertura">${moeda(item.bonusCobertura)}</td><td data-label="Total"><strong class="cmp-overview-earned">${moeda(item.bonusTotal)}</strong>${!item.derivada&&item.carroParado?.aplicavel?`<small>Carro Parado: ${item.carroParado?.penalizadas||0}/${item.carroParado?.esperadas||0} casas acima de 30%${item.carroParado?.completo?"":" · pendente"} · desconto ${moeda(item.descontoCarroParadoAplicado||0)}</small>`:""}${item.ajusteManual ? '<small>Inclui ajuste de apuração</small>' : ''}</td>
-                    </tr>
-                  `)
-                  .join("")
-              }
-            </tbody>
-          </table>
-        `
-        : `
-          <div class="compras-empty">
-            Sem dados para exibir.
-          </div>
-        `;
-
-
+ renderizarBiCompras($('#comprasBiDashboard'),{apuracao:state.apuracao,indicadores:state.indicadores,importacoes:state.importacoes,competencia:state.competencia,normalizarCasa:u=>casaEquipeCompras({unidade:u})?.unidade||u});
 }
+
 
 function htmlTabelaApuracao(dados,detalhada=true){
  return htmlApuracaoVisual(dados,{detalhada,escapar,moeda,percentual,competenciaBr,statusBadge});
@@ -5519,7 +5438,7 @@ function renderizarPreviaResponsaveisCompras(){
  if(tipo==='obsolescencia'&&imp.registros.some(r=>r.prevencaoOrigem)){
  const linhas=imp.registros.map(r=>{const c=calcularPrevencaoCasa(r.prevencaoValorAnterior,r.prevencaoValorAtual);return `<tr><th>${escapar(r.unidade)}</th><td>${escapar(r.responsaveisVinculados||'Sem responsável cadastrado')}</td><td>${c.anterior===null?'Sem mês anterior':moeda(c.anterior)}</td><td>${moeda(c.atual)}</td><td>${c.variacaoValor===null?'—':moeda(c.variacaoValor)}</td><td>${c.reducaoPercentual===null?'Sem base percentual':percentual(c.reducaoPercentual)}</td><td>${escapar(c.status)}</td></tr>`;}).join('');
  const serie=imp.registros.flatMap(r=>(r.prevencaoSerieMensal||[]).map((m,i,a)=>{const anterior=a.find(x=>x.competencia===competenciaAnterior(m.competencia)),c=calcularPrevencaoCasa(anterior?.valor,m.valor);return `<tr><td>${escapar(r.unidade)}</td><td>${escapar(m.competencia)}</td><td>${moeda(m.valor)}</td><td>${c.reducaoPercentual===null?'—':percentual(c.reducaoPercentual)}</td><td>${escapar(c.status)}</td></tr>`;})).join('');
- alvo.innerHTML='<h3>Prevenção à Prevenção à Obsolescência · evolução por casa</h3><p>Itens agrupados pelo mês da última compra (H), somando Valor Estoque (N) por Empresa (X). Confira o mês selecionado. Redução % = (valor anterior − atual) ÷ anterior × 100; negativo indica aumento. Este arquivo fornece a comparação entre meses.</p><div class="compras-table-wrap"><table class="compras-table"><thead><tr><th>Casa</th><th>Responsáveis</th><th>Mês anterior</th><th>Mês selecionado</th><th>Variação R$ (atual − anterior)</th><th>Redução %</th><th>Evolução</th></tr></thead><tbody>'+linhas+'</tbody></table></div><details><summary>Conferir histórico mensal de todas as casas</summary><div class="compras-table-wrap"><table class="compras-table"><thead><tr><th>Casa</th><th>Mês da última compra</th><th>Valor Estoque</th><th>Redução %</th><th>Evolução</th></tr></thead><tbody>'+serie+'</tbody></table></div></details>';return;
+ alvo.innerHTML='<h3>Prevenção à Obsolescência · evolução por casa</h3><p>Itens agrupados pelo mês da última compra (H), somando Valor Estoque (N) por Empresa (X). Confira o mês selecionado. Redução % = (valor anterior − atual) ÷ anterior × 100; negativo indica aumento. Este arquivo fornece a comparação entre meses.</p><div class="compras-table-wrap"><table class="compras-table"><thead><tr><th>Casa</th><th>Responsáveis</th><th>Mês anterior</th><th>Mês selecionado</th><th>Variação R$ (atual − anterior)</th><th>Redução %</th><th>Evolução</th></tr></thead><tbody>'+linhas+'</tbody></table></div><details><summary>Conferir histórico mensal de todas as casas</summary><div class="compras-table-wrap"><table class="compras-table"><thead><tr><th>Casa</th><th>Mês da última compra</th><th>Valor Estoque</th><th>Redução %</th><th>Evolução</th></tr></thead><tbody>'+serie+'</tbody></table></div></details>';return;
  }
  const anteriores=tipo==='obsolescencia'?state.indicadores.filter(r=>r.competencia===competenciaAnterior(imp.competencia)):[];
  const preservados=tipo==='os'?state.indicadores.filter(r=>r.competencia===imp.competencia&&(r.controleOs!=null||r.totalOs!=null)&&escopoOsCompras([r])!==escopoOsCompras(imp.registros)):[];
