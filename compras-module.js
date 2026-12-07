@@ -1,3 +1,4 @@
+import {limitarPrevencao,planejarExclusaoImportacao} from './compras-importacoes-core.js?v=20261207-crud7';
 import {renderizarBiCompras} from './compras-bi.js?v=20261207-bi6';
 import {ehHistoricoPrevencao,lerHistoricoPrevencao,calcularPrevencaoCasa} from './compras-prevencao-core.js?v=20261207-prevencao5';
 import {avaliarCarroParado,aplicarCarroParado,casaDieselCarro} from './compras-carro-parado.js?v=20261207-rateio4';
@@ -1111,7 +1112,7 @@ function calcularApuracaoResponsavel(
   const detalhesUnidades =
     casasParaExibir.map((item,indiceCasa) => {
       const anterior = mapaAnterior.get(chaveCasa(item));
-      const parcelaObsolescencia = parcelaCasa(POLITICA.obsolescencia.bonusMaximo,quantidadeCasasRateio,indiceCasa);
+      const parcelaObsolescencia = parcelaCasa(Math.min(300,POLITICA.obsolescencia.bonusMaximo),quantidadeCasasRateio,indiceCasa);
       const parcelaCobertura=parcelaCasa(POLITICA.cobertura.bonusMaximo,quantidadeCasasRateio,indiceCasa);
       const calculoCobertura=calcularCoberturaCasa(item.competenciaAnteriorFonte===anteriorCompetencia?item.coberturaAnteriorFonte:anterior?.coberturaEstoque,item.coberturaEstoque,parcelaCobertura,{...POLITICA.cobertura,meta:metaCoberturaCasa(item)});
       const prevencao=item.prevencaoOrigem==='ULTIMA_COMPRA_H_VALOR_ESTOQUE_N'?calcularPrevencaoCasa(item.prevencaoCompetenciaAnterior===anteriorCompetencia?item.prevencaoValorAnterior:anterior?.prevencaoOrigem===item.prevencaoOrigem?anterior.prevencaoValorAtual:null,item.prevencaoValorAtual,parcelaObsolescencia):null;
@@ -1181,7 +1182,7 @@ function calcularApuracaoResponsavel(
   const bonusA = Math.round(somar(registrosDisponibilidade.map(item => item.bonusA))*100)/100;
   const bonusB = Math.round(somar(registrosDisponibilidade.map(item => item.bonusB))*100)/100;
 
-  const bonusObsolescencia = Math.round(somar(detalhesUnidades.map(item=>item.bonusObsolescencia))*100)/100;
+  const bonusObsolescencia = Math.min(300,Math.max(0,Math.round(somar(detalhesUnidades.map(item=>item.bonusObsolescencia))*100)/100));
 
   const avaliacaoOs=calcularOsResponsavel(detalhesUnidades,POLITICA.controleOs.meta);
   const controleOs=avaliacaoOs.media;
@@ -1359,12 +1360,8 @@ function aplicarAjusteApuracao(
       ? Number(ajuste.bonusB || 0)
       : apuracao.bonusB;
 
-  const bonusObsolescencia =
-    ajuste.bonusObsolescencia !== undefined
-      ? Number(
-          ajuste.bonusObsolescencia || 0
-        )
-      : apuracao.bonusObsolescencia;
+  const valorPrevencao=Number(ajuste.bonusObsolescencia !== undefined ? ajuste.bonusObsolescencia : apuracao.bonusObsolescencia);
+  const bonusObsolescencia = Number.isFinite(valorPrevencao)?Math.min(300,Math.max(0,Math.round(valorPrevencao*100)/100)):0;
 
   const bonusOs =
     ajuste.bonusOs !== undefined
@@ -4015,6 +4012,7 @@ function htmlPaginas() {
         <details class="cmp-import-preview"><summary>Conferir todos os registros por casa</summary><div id="comprasImportPreview" class="compras-table-wrap"></div></details>
         <footer class="cmp-import-actions"><p data-cmp-import-confirmacao>Confira os dados. A confirmação salva no banco e atualiza a apuração.</p><button type="button" id="btnLimparImportacaoCompras" class="compras-btn compras-btn-light">Descartar seleção</button><button type="button" id="btnConfirmarImportacaoCompras" class="compras-btn compras-btn-primary" disabled>Salvar e atualizar apuração</button></footer>
       </section>
+      <section class="compras-panel"><h2>Histórico de importações</h2><p>Consulte os arquivos de qualquer competência. Excluir remove as medições do arquivo e recalcula os resultados.</p><div id="comprasHistoricoImportacoes"></div></section>
     </section>
 
     <section id="compras-apuracao" class="compras-page" data-compras-view="apuracao">
@@ -4023,7 +4021,7 @@ function htmlPaginas() {
       <div id="comprasApuracaoTabela"></div>
       <details class="cmp-analysis"><summary>Ranking dos motivos das O.S. em aberto</summary>${htmlRankingOsCompras()}</details>
       <details class="cmp-analysis"><summary>Acompanhar evolução da prevenção à obsolescência</summary>${htmlAcompanhamentoObsolescencia()}</details>
-      <details class="cmp-analysis"><summary>Planilhas usadas nesta competência</summary><section class="compras-panel"><div id="comprasEvidenciasTabela"></div></section></details>
+      <details class="cmp-analysis"><summary>Histórico de importações · todas as datas</summary><section class="compras-panel"><div id="comprasEvidenciasTabela"></div></section></details>
     </section>
 
     <section
@@ -4150,7 +4148,7 @@ function htmlConteudoPoliticas(){
  ${nova?'<aside class="cmp-policy-warning"><span class="cmp-policy-warning-icon" aria-hidden="true">!</span><div><h2>Redução de cobertura · R$ 300 por colaborador</h2><p>Analistas e assistentes: cobertura atual: Fiat ≤ 5,0; Diesel ≤ 4,0, usando o índice completo, sem arredondar. R$ 300 divididos entre todas as casas cadastradas. Acima da meta da casa ou sem dado atual, a casa não recebe sua parcela. O mês anterior serve para acompanhar a evolução; uma redução que continue acima da meta da casa não bonifica. Este indicador é distinto da cobertura de filiais de O.S.</p></div></aside>':''}
  <aside class="cmp-policy-warning"><span class="cmp-policy-warning-icon" aria-hidden="true">!</span><div><h2>Penalidades e bloqueios de bonificação</h2><p>Não cumprir uma condição impede somente a parcela ou o bônus do respectivo indicador.</p><ul><li><strong>A/B:</strong> casa abaixo de 95% em A ou 90% em B, ou sem percentual, não recebe a parcela correspondente. Não há redistribuição.</li><li><strong>Prevenção à Obsolescência:</strong> percentual igual, maior ou sem comparação válida com o mês imediatamente anterior não bonifica a casa.</li><li><strong>O.S.:</strong> média acima de 10% ou qualquer casa sem dados impede o bônus do cargo: analista ${moeda(a.controleOs.bonus)}; assistente ${moeda(b.controleOs.bonus)}.</li>${nova?'<li><strong>Cobertura, para todos:</strong> índice atual acima da meta da casa ou sem dado válido não paga a parcela da casa. Reduzir e continuar acima da meta da casa não é suficiente.</li>':''}</ul></div></aside>
  <section class="cmp-policy-reference"><h2>Exemplos e critérios de conferência</h2><p>Abra os detalhes para conferir o rateio e as fontes.</p>
- <details class="cmp-analysis"><summary>Exemplos de rateio e metas</summary><div class="cmp-policy-detail"><dl class="cmp-policy-examples"><div><dt>Disponibilidade A/B</dt><dd>Analista: ${moeda(a.disponibilidadeA.bonus)} para A + ${moeda(a.disponibilidadeB.bonus)} para B. Assistente: ${moeda(b.disponibilidadeA.bonus)} para A + ${moeda(b.disponibilidadeB.bonus)} para B. Cada verba é dividida entre todas as casas cadastradas; A e B são conquistadas independentemente.</dd></div><div><dt>Exemplo · seis casas</dt><dd>Uma casa de assistente que atinge A recebe ${moeda(parcelaCasa(b.disponibilidadeA.bonus,6,0))}. Com todas atingindo A, recebe ${moeda(b.disponibilidadeA.bonus)}. Na prevenção à obsolescência, cada casa que reduz recebe ${moeda(parcelaCasa(b.obsolescencia.bonusMaximo,6,0))}.</dd></div><div><dt>O.S. aguardando Compras</dt><dd>Média simples de todas as casas até 10%, com todas informadas, paga ${moeda(a.controleOs.bonus)} para analista ou ${moeda(b.controleOs.bonus)} para assistente, uma única vez.</dd></div>${nova?'<div><dt>Cobertura · exemplos</dt><dd>Com seis casas, cada casa na meta recebe R$ 50,00. Fiat: 5 atende e 5,000001 não atende. Diesel: 4 atende e 4,000569 não atende. Reduzir e continuar acima da meta não bonifica. O mês anterior serve ao acompanhamento. São índices da planilha, sem conversão para 0,04 ou 0,05. Jeep RAM mantém a meta anterior de 4,0, pois não foi incluída nesta alteração.</dd></div>':''}</dl></div></details>
+ <details class="cmp-analysis"><summary>Exemplos de rateio e metas</summary><div class="cmp-policy-detail"><dl class="cmp-policy-examples"><div><dt>Disponibilidade A/B</dt><dd>Analista: ${moeda(a.disponibilidadeA.bonus)} para A + ${moeda(a.disponibilidadeB.bonus)} para B. Assistente: ${moeda(b.disponibilidadeA.bonus)} para A + ${moeda(b.disponibilidadeB.bonus)} para B. Cada verba é dividida entre todas as casas cadastradas; A e B são conquistadas independentemente.</dd></div><div><dt>Exemplo · seis casas</dt><dd>Uma casa de assistente que atinge A recebe ${moeda(parcelaCasa(b.disponibilidadeA.bonus,6,0))}. Com todas atingindo A, recebe ${moeda(b.disponibilidadeA.bonus)}. Na prevenção à obsolescência, o teto mensal é R$ 300,00 por colaborador, dividido entre todas as casas de atuação. Sem redistribuir parcelas não atingidas. Neste exemplo, cada casa que reduz recebe ${moeda(parcelaCasa(b.obsolescencia.bonusMaximo,6,0))}.</dd></div><div><dt>O.S. aguardando Compras</dt><dd>Média simples de todas as casas até 10%, com todas informadas, paga ${moeda(a.controleOs.bonus)} para analista ou ${moeda(b.controleOs.bonus)} para assistente, uma única vez.</dd></div>${nova?'<div><dt>Cobertura · exemplos</dt><dd>Com seis casas, cada casa na meta recebe R$ 50,00. Fiat: 5 atende e 5,000001 não atende. Diesel: 4 atende e 4,000569 não atende. Reduzir e continuar acima da meta não bonifica. O mês anterior serve ao acompanhamento. São índices da planilha, sem conversão para 0,04 ou 0,05. Jeep RAM mantém a meta anterior de 4,0, pois não foi incluída nesta alteração.</dd></div>':''}</dl></div></details>
  <details class="cmp-analysis"><summary>Casas consideradas e critérios de cálculo</summary><div class="cmp-policy-detail"><ul><li>Somente as casas vinculadas ao colaborador participam. Diesel, Fiat e Jeep RAM são separados mesmo na mesma cidade.</li><li>O rateio considera todas as casas cadastradas. Parcelas não conquistadas não são transferidas. Centavos residuais garantem o fechamento exato da verba do cargo.</li><li>Curva C não é avaliada nem bonifica.</li><li>O.S. usa os percentuais completos, sem arredondar para decidir. Justificativa vazia participa do total como não informada.</li></ul></div></details>
  <details class="cmp-analysis"><summary>De onde vêm os dados importados</summary><div class="cmp-policy-detail"><dl class="cmp-policy-examples"><div><dt>Disponibilidade</dt><dd>Planilha ou prints de Disponibilidade por Curva ABC, percentuais A e B por casa.</dd></div><div><dt>Prevenção à Obsolescência</dt><dd>Histórico de itens: Data da Última Compra (H), Valor Estoque (N) e Empresa (X) (maior que 365 dias), contra a mesma casa no mês imediatamente anterior.</dd></div><div><dt>O.S.</dt><dd>ANÁLISE DE O.S.: filial na coluna A, justificativa na J. Percentual da filial = aguardando Compras ÷ total de O.S. abertas × 100. Depois, média simples das casas do colaborador.</dd></div>${nova?'<div><dt>Redução de cobertura</dt><dd>COBERTURA DE ESTOQUE: coluna Empresa e coluna Cobertura do mês selecionado. Em outubro/2026: AD (atual) e AA (setembro). Totais dos núcleos não são importados. As colunas são identificadas pelos cabeçalhos do arquivo.</dd></div>':''}</dl></div></details></section>`;
 }
@@ -4996,18 +4994,15 @@ function htmlTabelaApuracao(dados,detalhada=true){
 
 
 function renderizarEvidenciasCompras() {
-  const container =
-    $("#comprasEvidenciasTabela");
-
-  if (!container) return;
+  if(state.historicoCompetencia&&!state.importacoes.some(i=>i.competencia===state.historicoCompetencia))state.historicoCompetencia="";
+  for(const container of [$("#comprasEvidenciasTabela"),$("#comprasHistoricoImportacoes")].filter(Boolean)) {
 
   const evidencias =
     state.importacoes
       .filter(item =>
-        item.competencia ===
-          state.competencia
+        ( !state.historicoCompetencia || item.competencia === state.historicoCompetencia )
       )
-      .sort((a, b) =>
+      .sort((a, b) => b.competencia.localeCompare(a.competencia) ||
         texto(a.tipoEfetivo)
           .localeCompare(
             texto(b.tipoEfetivo),
@@ -5015,7 +5010,7 @@ function renderizarEvidenciasCompras() {
           )
       );
 
-  container.innerHTML =
+  container.innerHTML = `<label class="compras-field"><span>Competência do histórico</span><select data-compras-historico-mes><option value="">Todas as datas</option>${[...new Set(state.importacoes.map(i=>i.competencia))].sort().reverse().map(cp=>`<option value="${escapar(cp)}" ${cp===state.historicoCompetencia?"selected":""}>${escapar(competenciaBr(cp))}</option>`).join("")}</select></label>` + (
     evidencias.length
       ? `
         <div class="compras-table-wrap">
@@ -5059,6 +5054,7 @@ function renderizarEvidenciasCompras() {
                         >
                           Baixar evidência
                         </button>
+                        <button type="button" class="compras-btn compras-btn-danger" data-compras-excluir-importacao="${escapar(item.id)}">Excluir importação</button>
                       </td>
                     </tr>
                   `)
@@ -5070,12 +5066,13 @@ function renderizarEvidenciasCompras() {
       `
       : `
         <div class="compras-empty">
-          Nenhuma planilha importada foi salva como evidência neste mês.
+          Nenhuma importação encontrada para o filtro selecionado.
         </div>
-      `;
+      `);
+  container.querySelector("[data-compras-historico-mes]").onchange=e=>{state.historicoCompetencia=e.target.value;renderizarEvidenciasCompras();};
 
   for(const item of evidencias.filter(i=>/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(i.evidenciaCarroParado?.dados||''))){const detalhe=document.createElement('details'),titulo=document.createElement('summary'),img=document.createElement('img');titulo.textContent='Print Carro Parado · '+item.competencia+' · '+item.evidenciaCarroParado.nome;img.src=item.evidenciaCarroParado.dados;img.alt='Evidência de Carro Parado de '+item.competencia;img.style.cssText='max-width:100%;height:auto';detalhe.append(titulo,img);container.append(detalhe);}
-  $$("[data-compras-baixar-evidencia]")
+  container.querySelectorAll("[data-compras-baixar-evidencia]")
     .forEach(botao => {
       botao.onclick =
         () => {
@@ -5090,6 +5087,30 @@ function renderizarEvidenciasCompras() {
           );
         };
     });
+  container.querySelectorAll("[data-compras-excluir-importacao]").forEach(botao=>{botao.onclick=()=>excluirImportacaoCompras(botao.dataset.comprasExcluirImportacao,botao);});
+  }
+}
+
+async function excluirImportacaoCompras(id,botao){
+ if(state.excluindoImportacao||state.importacao.processando||state.carroParadoSalvando)return;
+ const item=state.importacoes.find(i=>i.id===id);if(!item)return;
+ const confirmou=await confirmarPremium({titulo:"Excluir importação?",mensagem:`${item.arquivo||"Arquivo importado"} · ${competenciaBr(item.competencia)} · ${item.tipoEfetivo||item.tipo}`,destaque:"O arquivo e suas medições serão removidos. A apuração será recalculada; outros indicadores e meses serão preservados. Para recuperar, será necessário importar o arquivo novamente.",textoConfirmar:"Excluir importação",textoCancelar:"Manter arquivo",tipo:"danger"});
+ if(!confirmou||state.excluindoImportacao)return;
+ state.excluindoImportacao=true;botao.disabled=true;botao.textContent="Excluindo…";
+ try{
+  await bancoCompras.sincronizar();
+  const [indicadores,importacoes,ajustes]=await Promise.all([lerColecao(COLECOES.indicadores),lerColecao(COLECOES.importacoes),lerColecao(COLECOES.ajustes)]);
+  const atual=importacoes.find(i=>i.id===id);if(!atual)throw Error("Este arquivo já foi excluído. Atualize a base.");
+  const plano=planejarExclusaoImportacao(atual,indicadores,u=>normalizar(casaEquipeCompras({unidade:u})?.unidade||u));
+  const batch=writeBatch(bancoCompras);
+  for(const op of plano.alteracoes){batch.delete(doc(bancoCompras,COLECOES.indicadores,op.id));if(op.restante)batch.set(doc(bancoCompras,COLECOES.indicadores,op.id),op.restante);}
+  const campos={disponibilidade:["bonusA","bonusB"],obsolescencia:["bonusObsolescencia"],os:["bonusOs"],cobertura:["bonusCobertura"]};
+  const casasAfetadas=new Set(indicadores.filter(r=>plano.alteracoes.some(op=>op.id===r.id)).map(r=>normalizar(casaEquipeCompras(r)?.unidade||r.unidade)));
+  if(plano.alteracoes.length)for(const ajuste of ajustes.filter(a=>a.competencia===plano.competencia&&(state.responsaveis.find(p=>p.id===a.responsavelId)?.unidades||[]).some(u=>casasAfetadas.has(normalizar(casaEquipeCompras({unidade:u})?.unidade||u))))){const restante={...ajuste};for(const tipo of plano.tipos)for(const campo of campos[tipo]||[])delete restante[campo];batch.set(doc(bancoCompras,COLECOES.ajustes,ajuste.id),restante);}
+  batch.delete(doc(bancoCompras,COLECOES.importacoes,id));
+  await comTimeout(batch.commit(),TIMEOUT_BANCO,"Não foi possível confirmar a exclusão. Atualize a base antes de tentar novamente.");
+  await carregarDados();toast("Importação excluída. Indicadores e apuração atualizados.");
+ }catch(e){toast(mensagemErroCompras(e));}finally{state.excluindoImportacao=false;renderizarEvidenciasCompras();}
 }
 
 function baixarEvidenciaImportacao(
@@ -5676,11 +5697,12 @@ function garantirModalApuracao() {
             </label>
 
             <label class="compras-field">
-              <span>Bônus Prevenção à Obsolescência</span>
+              <span>Prevenção à Obsolescência · teto R$ 300,00</span>
               <input
                 type="number"
                 min="0"
                 step="0.01"
+                max="300"
                 id="comprasAjusteBonusObsolescencia"
               >
             </label>
@@ -5824,6 +5846,8 @@ async function salvarModalApuracao() {
     return;
   }
 
+  const valorPrevencao=numero($("#comprasAjusteBonusObsolescencia").value);
+  if(!Number.isFinite(valorPrevencao)||valorPrevencao<0||valorPrevencao>300){await alerta("A Prevenção à Obsolescência deve ficar entre R$ 0,00 e R$ 300,00 por colaborador.");return;}
   await salvarAjusteApuracao({
     competencia:
       state.competencia,
@@ -5840,11 +5864,7 @@ async function salvarModalApuracao() {
         $("#comprasAjusteBonusB")
           .value
       ),
-    bonusObsolescencia:
-      numero(
-        $("#comprasAjusteBonusObsolescencia")
-          .value
-      ),
+    bonusObsolescencia: limitarPrevencao(numero($("#comprasAjusteBonusObsolescencia").value)),
     bonusOs:
       numero(
         $("#comprasAjusteBonusOs")
