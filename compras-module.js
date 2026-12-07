@@ -1,3 +1,5 @@
+import {avaliarCarroParado,aplicarCarroParado} from './compras-carro-parado.js?v=20261207-carro1';
+import {instalarCarroParadoCompras} from './compras-carro-parado-ui.js?v=20261207-carro1';
 import {autenticarModulo} from './modulos-edge.js';
 import {fatorLideranca,calcularLiderancaCompras} from "./compras-lideranca.js?v=20261109-ricardo-x2";
 import {calcularCoberturaCasa,metaCoberturaCasa,lerCoberturaEstoque,ehPlanilhaCobertura,formatarCobertura} from "./compras-cobertura.js?v=20261030-metas";
@@ -13,12 +15,12 @@ import {lerPrintsABC, consolidarPrintsABC, CASAS_ABC} from "./compras-imagens.js
 
 import {bancoCompras,collection,getDocs,doc,setDoc,deleteDoc,writeBatch,serverTimestamp} from "./compras-supabase.js?v=20261028-supabase";
 
-import {calcularObsolescenciaCasa,consolidarMetricasCasas,prepararSubstituicaoMetrica,lerPercentualObsoleto} from "./compras-obsolescencia.js?v=20261030-fiat-os";
+import {calcularObsolescenciaCasa,consolidarMetricasCasas,prepararSubstituicaoMetrica,lerPercentualObsoleto} from "./compras-obsolescencia.js?v=20261207-carro1";
 import {calcularDisponibilidadeCasa,parcelaCasa} from "./compras-apuracao.js?v=20261028-rateio";
 
 import {analisarOsCompras,escopoOsCompras,calcularOsResponsavel,rankingMotivosOs} from "./compras-os.js?v=20261030-fiat";
 
-import {htmlApuracaoVisual,configurarApuracaoVisual,filtrarApuracaoVisual} from "./compras-apuracao-ui.js?v=20261030-metas";
+import {htmlApuracaoVisual,configurarApuracaoVisual,filtrarApuracaoVisual} from "./compras-apuracao-ui.js?v=20261207-carro1";
 
 const VERSAO = "2026.07.23-15";
 const TAMANHO_LOTE = 400;
@@ -673,7 +675,7 @@ async function salvarIndicadoresEmLote(registros,historicoImportacao) {
   const id=[cp,slug(tipo),...(tipo==='os'?[escopo]:[])].join('__');
   if(tipo==='os')for(const anterior of state.importacoes.filter(x=>x.competencia===cp&&(x.tipoEfetivo||x.tipo)==='os'&&x.id!==id&&Array.isArray(x.registros)&&escopoOsCompras(x.registros)===escopo))batch.delete(doc(bancoCompras,COLECOES.importacoes,anterior.id));
   batch.set(doc(bancoCompras,COLECOES.importacoes,id),{id,...historicoImportacao,tipoEfetivo:tipo,...(tipo==='os'?{escopoOs:escopo}:{}),registros:registros.map(r=>{const c={...r};delete c.atualizadoEm;delete c.criadoEm;return c;}),substituiImportacaoAnterior:true,atualizadoEm:serverTimestamp()});
-  state.ajustes.filter(r=>r.competencia===cp&&(tipo!=='os'||escopo==='misto'||(state.responsaveis.find(p=>p.id===r.responsavelId)?.unidades||[]).some(unidade=>escopoOsCompras([{unidade}])===escopo))).forEach(r=>batch.delete(doc(bancoCompras,COLECOES.ajustes,r.id||chaveAjusteApuracao(r.competencia,r.responsavelId))));
+  state.ajustes.filter(r=>tipo!=='carro_parado'&&r.competencia===cp&&(tipo!=='os'||escopo==='misto'||(state.responsaveis.find(p=>p.id===r.responsavelId)?.unidades||[]).some(unidade=>escopoOsCompras([{unidade}])===escopo))).forEach(r=>batch.delete(doc(bancoCompras,COLECOES.ajustes,r.id||chaveAjusteApuracao(r.competencia,r.responsavelId))));
   await comTimeout(batch.commit(),TIMEOUT_BANCO,'O Supabase não confirmou a importação. Nenhum dado foi substituído.');
 }
 
@@ -1123,6 +1125,7 @@ function calcularApuracaoResponsavel(
         regiao:
           item.regiao || "",
         metaCobertura:metaCoberturaCasa(item), coberturaAtual:calculoCobertura.atual, coberturaAnterior:calculoCobertura.anterior, variacaoCobertura:calculoCobertura.variacao, atingiuCobertura:calculoCobertura.atingiu, bonusCobertura:calculoCobertura.bonus, parcelaCobertura, statusCobertura:calculoCobertura.status, origemCobertura:item.origemCobertura||"",
+        carroParadoPercentual:item.carroParadoPercentual ?? null,
         controleOs:item.controleOs ?? null,
         totalOs:item.totalOs ?? null,
         aguardandoCompras:item.aguardandoCompras ?? null,
@@ -1186,7 +1189,9 @@ function calcularApuracaoResponsavel(
       : 0;
 
   const bonusCobertura=Math.round(somar(detalhesUnidades.map(c=>c.bonusCobertura))*100)/100;
-  const bonusTotal = Math.round((bonusA + bonusB + bonusObsolescencia + bonusOs + bonusCobertura)*100)/100;
+  const carroParado=avaliarCarroParado(detalhesUnidades);
+  const fechamentoCarro=aplicarCarroParado(bonusA + bonusB + bonusObsolescencia + bonusOs + bonusCobertura,carroParado);
+  const bonusTotal = fechamentoCarro.bonusTotal;
 
   const unidadesComObsolescencia =
     detalhesUnidades.filter(item =>
@@ -1239,6 +1244,8 @@ function calcularApuracaoResponsavel(
     politica: responsavel.politica || "analista",
     limites: POLITICA,
     bonusCobertura,
+    carroParado,
+    ...fechamentoCarro,
     coberturaPendente: POLITICA.cobertura.bonusMaximo>0&&(POLITICA.cobertura.pendente||detalhesUnidades.some(c=>c.coberturaAtual==null)),
     statusCobertura: POLITICA.cobertura.bonusMaximo===0 ? "Não prevista nesta competência" : POLITICA.cobertura.pendente?"Pendente: regra de cobertura para analistas não definida": detalhesUnidades.some(c=>c.coberturaAtual==null)?"Pendente: faltam dados de cobertura":"Apurada · meta conforme a casa",
     competencia,
@@ -1366,11 +1373,7 @@ function aplicarAjusteApuracao(
     bonusB,
     bonusObsolescencia,
     bonusOs,
-    bonusTotal:
-      bonusA +
-      bonusB +
-      bonusObsolescencia +
-      bonusOs + Number(apuracao.bonusCobertura||0),
+    ...aplicarCarroParado(bonusA+bonusB+bonusObsolescencia+bonusOs+Number(apuracao.bonusCobertura||0),apuracao.carroParado||{penalidade:0}),
     status:
       ajuste.status ||
       "AJUSTADO",
@@ -3108,7 +3111,7 @@ async function confirmarImportacao() {
     state.importacao;
 
   if (
-    importacao.processando ||
+    importacao.processando || state.carroParadoSalvando ||
     importacao.erros.length ||
     !importacao.registros.length
   ) {
@@ -4151,7 +4154,7 @@ function htmlPoliticas(){
  ['03','Redução de obsolescência',a.obsolescencia.bonusMaximo,b.obsolescencia.bonusMaximo,'Divididos entre todas as casas','Reduzir o percentual de estoque acima de 365 dias contra o mês imediatamente anterior.','Qualquer redução paga a parcela da casa.','Percentual igual, maior ou sem histórico válido: não bonifica a casa.'],
  ['04','O.S. aguardando Compras',a.controleOs.bonus,b.controleOs.bonus,'Bônus único · sem rateio por casa','Média simples de todas as casas menor ou igual a 10%.','Com todas as casas informadas e meta atingida, recebe o bônus do cargo.','Média acima de 10% ou casa sem dados: sem bônus neste indicador.']
  ];
- return regras.map(([n,nome,va,vb,modo,meta,ganho,bloqueio])=>`<article class="cmp-policy-card"><header><span class="cmp-policy-number" aria-hidden="true">${n}</span><h3>${nome}</h3></header><div class="cmp-policy-value"><span>Analista</span><strong>${moeda(va)}</strong><span>Assistente</span><strong>${moeda(vb)}</strong><span>${modo}</span></div><dl><div><dt>Meta para receber</dt><dd>${meta}</dd></div><div class="cmp-policy-positive"><dt>Benefício</dt><dd>${ganho}</dd></div><div class="cmp-policy-negative"><dt>Quando não bonifica</dt><dd>${bloqueio}</dd></div></dl></article>`).join('');
+ return `<article class="cmp-policy-card"><h3>Carro Parado · desconto mensal</h3><p>Média simples de todas as filiais vinculadas acima de 30% desconta R$ 150 uma única vez no total mensal de cada colaborador. Em 30% exatos não há desconto. Todas as filiais precisam estar informadas; campo vazio fica pendente. O total mínimo é R$ 0. Lideranças mantêm o cálculo por média dos resultados líquidos da equipe, sem repetir o desconto.</p></article>`+regras.map(([n,nome,va,vb,modo,meta,ganho,bloqueio])=>`<article class="cmp-policy-card"><header><span class="cmp-policy-number" aria-hidden="true">${n}</span><h3>${nome}</h3></header><div class="cmp-policy-value"><span>Analista</span><strong>${moeda(va)}</strong><span>Assistente</span><strong>${moeda(vb)}</strong><span>${modo}</span></div><dl><div><dt>Meta para receber</dt><dd>${meta}</dd></div><div class="cmp-policy-positive"><dt>Benefício</dt><dd>${ganho}</dd></div><div class="cmp-policy-negative"><dt>Quando não bonifica</dt><dd>${bloqueio}</dd></div></dl></article>`).join('');
 }
 
 function garantirPaginas() {
@@ -4172,6 +4175,13 @@ function garantirPaginas() {
   );
 
   configurarEventosPaginas();
+  instalarCarroParadoCompras({host:$('#compras-importacao'),casas:CASAS_EQUIPE_COMPRAS.map(c=>c.unidade),competencia:()=>state.competencia,responsaveis:()=>state.responsaveis.length?state.responsaveis:EQUIPE_COMPRAS,salvar:async(linhas,competencia,evidencia)=>{
+    if(state.carroParadoSalvando||state.importacao.processando)throw Error('Outra importação está em andamento. Aguarde.');
+    state.carroParadoSalvando=true;
+    try{await salvarIndicadoresEmLote(linhas.map(r=>({...r,competencia,tipoImportacao:'carro_parado'})),{competencia,tipo:'carro_parado',arquivo:evidencia.nome,quantidade:linhas.length,evidenciaCarroParado:evidencia,regraCarroParado:{limite:30,desconto:150,metodo:'media_simples_todas_filiais'}});
+      if(!await carregarDados())throw Error('Gravação confirmada; não foi possível reler a apuração. Atualize a página antes de reenviar.');
+    }finally{state.carroParadoSalvando=false;}
+  }});
 }
 
 function localizarSidebar() {
@@ -4975,7 +4985,7 @@ function renderizarDashboard() {
     );
 
   const comBonus = state.apuracao.filter(item => item.bonusTotal > 0).length;
-  const pendentes = state.apuracao.filter(item => !item.osCompleto || item.coberturaPendente || item.detalhesUnidades.some(casa => casa.obsolescenciaAnterior == null || casa.obsolescenciaAtual == null)).length;
+  const pendentes = state.apuracao.filter(item => (!item.derivada&&!item.carroParado?.completo) || !item.osCompleto || item.coberturaPendente || item.detalhesUnidades.some(casa => casa.obsolescenciaAnterior == null || casa.obsolescenciaAtual == null)).length;
   $("#comprasDashboardKpis").innerHTML = `
     <article class="compras-kpi cmp-overview-total"><span>Bonificação total apurada · inclui liderança</span><strong>${moeda(totalInvestido)}</strong><small>${competenciaBr(state.competencia)} · valores calculados até agora</small></article>
     <article class="compras-kpi"><span>Colaboradores com bônus</span><strong>${comBonus}<small> / ${state.apuracao.length}</small></strong><small>Com valor apurado maior que zero</small></article>
@@ -5001,7 +5011,7 @@ function renderizarDashboard() {
   // O resumo agrega cada verba uma vez; ajustes permanecem no total individual.
   $("#comprasResumoIndicadores").innerHTML = `
     <article class="cmp-overview-metric"><span class="cmp-overview-symbol" aria-hidden="true">A/B</span><h3>Disponibilidade</h3><strong>${moeda(somar(state.apuracao.map(item=>item.bonusA+item.bonusB)))}</strong><p>Curva A ≥ 95% · Curva B ≥ 90%</p><dl><div><dt>Curva A</dt><dd>${totalA} avaliações · ${moeda(somar(state.apuracao.map(item=>item.bonusA)))}</dd></div><div><dt>Curva B</dt><dd>${totalB} avaliações · ${moeda(somar(state.apuracao.map(item=>item.bonusB)))}</dd></div></dl><small>Analista: ${moeda(politicaCompras({politica:"analista"},state.competencia).disponibilidadeA.bonus)} por curva. Assistente: ${moeda(politicaCompras({politica:"assistente"},state.competencia).disponibilidadeA.bonus)} por curva. Valores divididos entre as casas de cada responsável.</small></article>
-    <article class="cmp-overview-metric"><span class="cmp-overview-symbol" aria-hidden="true">365</span><h3>Obsolescência</h3><strong>${moeda(somar(state.apuracao.map(item=>item.bonusObsolescencia)))}</strong><p>${totalObs} avaliações com redução em relação ao mês anterior</p><small>${moeda(politicaCompras({politica:"analista"},state.competencia).obsolescencia.bonusMaximo)} para analista e ${moeda(politicaCompras({politica:"assistente"},state.competencia).obsolescencia.bonusMaximo)} para assistente, divididos entre as casas. Sem histórico do mês anterior, não há bonificação.</small></article>
+    <article class="cmp-overview-metric"><span class="cmp-overview-symbol" aria-hidden="true">−150</span><h3>Carro Parado</h3><strong>− ${moeda(somar(state.apuracao.map(p=>p.descontoCarroParadoAplicado||0)))}</strong><p>Média das filiais acima de 30%: R$ 150 a menos no total mensal.</p><small>${state.apuracao.filter(p=>!p.derivada&&!p.carroParado?.completo).length} colaborador(es) com medições pendentes. Todas as filiais precisam estar informadas. Não confundir com Perf%.</small></article><article class="cmp-overview-metric"><span class="cmp-overview-symbol" aria-hidden="true">365</span><h3>Obsolescência</h3><strong>${moeda(somar(state.apuracao.map(item=>item.bonusObsolescencia)))}</strong><p>${totalObs} avaliações com redução em relação ao mês anterior</p><small>${moeda(politicaCompras({politica:"analista"},state.competencia).obsolescencia.bonusMaximo)} para analista e ${moeda(politicaCompras({politica:"assistente"},state.competencia).obsolescencia.bonusMaximo)} para assistente, divididos entre as casas. Sem histórico do mês anterior, não há bonificação.</small></article>
     <article class="cmp-overview-metric"><span class="cmp-overview-symbol" aria-hidden="true">O.S.</span><h3>Aguardando Compras</h3><strong>${moeda(somar(state.apuracao.map(item=>item.bonusOs)))}</strong><p>${totalOs} colaboradores atingiram a meta</p><small>Analista: ${moeda(politicaCompras({politica:"analista"},state.competencia).controleOs.bonus)}. Assistente: ${moeda(politicaCompras({politica:"assistente"},state.competencia).controleOs.bonus)}, quando a média das casas é de até 10%, com todas as casas informadas.</small></article>${state.competencia>='2026-10'?`<article class="cmp-overview-metric"><span class="cmp-overview-symbol" aria-hidden="true">04</span><h3>Redução de cobertura</h3><strong>${moeda(somar(state.apuracao.map(p=>p.bonusCobertura)))}</strong><p>Analistas e assistentes: cobertura atual: Fiat ≤ 5,0; Diesel ≤ 4,0</p><small>R$ 300 por colaborador divididos entre suas casas. Comparação mensal para acompanhar a evolução.</small></article>`:''}`;
 
   const ranking =
@@ -5034,7 +5044,7 @@ function renderizarDashboard() {
                     <tr>
                       <td>${indice + 1}</td>
                       <td><strong>${escapar(item.nome)}</strong></td>
-                      <td data-label="Disponibilidade A/B">${item.derivada?"Média × "+item.multiplicador:moeda(item.bonusA+item.bonusB)}</td><td data-label="Obsolescência">${moeda(item.bonusObsolescencia)}</td><td data-label="O.S.">${moeda(item.bonusOs)}</td><td data-label="Cobertura">${moeda(item.bonusCobertura)}</td><td data-label="Total"><strong class="cmp-overview-earned">${moeda(item.bonusTotal)}</strong>${item.ajusteManual ? '<small>Inclui ajuste de apuração</small>' : ''}</td>
+                      <td data-label="Disponibilidade A/B">${item.derivada?"Média × "+item.multiplicador:moeda(item.bonusA+item.bonusB)}</td><td data-label="Obsolescência">${moeda(item.bonusObsolescencia)}</td><td data-label="O.S.">${moeda(item.bonusOs)}</td><td data-label="Cobertura">${moeda(item.bonusCobertura)}</td><td data-label="Total"><strong class="cmp-overview-earned">${moeda(item.bonusTotal)}</strong>${!item.derivada?`<small>Carro Parado: ${item.carroParado?.completo?percentual(item.carroParado.media):"pendente"} · desconto ${moeda(item.descontoCarroParadoAplicado||0)}</small>`:""}${item.ajusteManual ? '<small>Inclui ajuste de apuração</small>' : ''}</td>
                     </tr>
                   `)
                   .join("")
@@ -5135,6 +5145,7 @@ function renderizarEvidenciasCompras() {
         </div>
       `;
 
+  for(const item of evidencias.filter(i=>/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(i.evidenciaCarroParado?.dados||''))){const detalhe=document.createElement('details'),titulo=document.createElement('summary'),img=document.createElement('img');titulo.textContent='Print Carro Parado · '+item.competencia+' · '+item.evidenciaCarroParado.nome;img.src=item.evidenciaCarroParado.dados;img.alt='Evidência de Carro Parado de '+item.competencia;img.style.cssText='max-width:100%;height:auto';detalhe.append(titulo,img);container.append(detalhe);}
   $$("[data-compras-baixar-evidencia]")
     .forEach(botao => {
       botao.onclick =
@@ -6329,6 +6340,10 @@ function linhaApuracaoExportacao(
       item.indicadoresAtingidos,
     Bonus_Cobertura: item.bonusCobertura,
     Status_Reducao_Cobertura: item.statusCobertura,
+    Carro_Parado_Media: item.carroParado?.media??null,
+    Carro_Parado_Filiais: (item.carroParado?.informadas??0)+"/"+(item.carroParado?.esperadas??0),
+    Desconto_Carro_Parado: item.descontoCarroParadoAplicado||0,
+    Bonus_Antes_Carro_Parado: item.bonusAntesCarroParado??item.bonusTotal,
     Bonus_Total:
       item.bonusTotal,
     Status:
@@ -6886,6 +6901,7 @@ function exportarApuracaoPdf() {
                 <th>Bônus B</th>
                 <th>Bônus Obsolescência</th>
                 <th>Bônus O.S.</th>
+                <th>Carro Parado / desconto</th>
                 <th>Total</th>
                 <th>Status</th>
               </tr>
@@ -6910,7 +6926,7 @@ function exportarApuracaoPdf() {
                     <td class="money">${moeda(item.bonusB)}</td>
                     <td class="money">${moeda(item.bonusObsolescencia)}</td>
                     <td class="money">${moeda(item.bonusOs)}</td>
-                    <td class="money">${moeda(item.bonusTotal)}</td>
+                    <td>${item.carroParado?.media==null?"Pendente":percentual(item.carroParado.media)} · −${moeda(item.descontoCarroParadoAplicado||0)}</td><td class="money">${moeda(item.bonusTotal)}</td>
                     <td>${escapar(item.status)}</td>
                   </tr>
                 `).join("")
@@ -7348,3 +7364,4 @@ window.obterHistoricoDiretoriaCompras = async () => {
   return rows;
  }finally{Object.assign(state,anteriores);}
 };
+

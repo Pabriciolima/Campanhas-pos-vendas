@@ -16,7 +16,7 @@ export function consolidarMetricasCasas(registros,chave){
  return casas;
 }
 // Cada importação substitui só a métrica do mês, preservando os demais indicadores.
-export const CAMPOS_METRICAS_COMPRAS={disponibilidade:['disponibilidadeA','disponibilidadeB','disponibilidadeC','disponibilidadeTotal'],obsolescencia:['indiceObsolescencia','valorObsoleto365'],cobertura:['coberturaEstoque','coberturaAnteriorFonte','competenciaAnteriorFonte','colunaCobertura','colunaCoberturaAnterior','origemCobertura'],os:['controleOs','totalOs','aguardandoCompras','osRankingJustificativas','empresaOrigem','escopoOs']};
+export const CAMPOS_METRICAS_COMPRAS={carro_parado:['carroParadoPercentual'],disponibilidade:['disponibilidadeA','disponibilidadeB','disponibilidadeC','disponibilidadeTotal'],obsolescencia:['indiceObsolescencia','valorObsoleto365'],cobertura:['coberturaEstoque','coberturaAnteriorFonte','competenciaAnteriorFonte','colunaCobertura','colunaCoberturaAnterior','origemCobertura'],os:['controleOs','totalOs','aguardandoCompras','osRankingJustificativas','empresaOrigem','escopoOs']};
 export function prepararSubstituicaoMetrica(existentes,competencia,tipo,aceitar=()=>true){
  const campos=CAMPOS_METRICAS_COMPRAS[tipo];
  if(!campos)return [];
