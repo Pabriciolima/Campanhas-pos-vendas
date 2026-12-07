@@ -1318,17 +1318,18 @@ function calcularBaseDiariaPix(lancamento, politica) {
   const todosDiasInformados = quantidadeDias > 0 && avaliados.every(dia => dia.informado);
   const todosDiasAtingidos = todosDiasInformados && diasAtingidos === quantidadeDias;
   // A gordura/déficit transportada participa do resultado acumulado da semana.
-  const atingiuAcumulado = todosDiasInformados && metaSemanal > 0 &&
-    realizadoSemanal + saldoInicial >= metaSemanal - 0.000001;
+  const realizadoInformado = realizadoSemanalLegadoPix(lancamento);
+  const atingiuAcumulado = metaSemanal > 0 && realizadoInformado >= metaSemanal - 0.000001;
+  const baseIntegralElegivel = todosDiasAtingidos && realizadoSemanal >= metaSemanal - 0.000001;
   const baseIntegral = pixNumero(politica?.bonusBase);
   // Sem atingir o acumulado semanal, nenhum dia gera bônus-base.
   // 100% exige todos os dias; 70% do bônus-base quando a meta semanal é atingida com falhas diárias (penalidade de 30%).
   const bonusBase = !atingiuAcumulado ? 0
-    : todosDiasAtingidos ? baseIntegral
+    : baseIntegralElegivel ? baseIntegral
     : baseIntegral * 0.7;
   return {
-    dias: avaliados, quantidadeDias, metaDiaria, valorDiario, realizadoSemanal, saldoInicial,
-    diasAtingidos, todosDiasInformados, todosDiasAtingidos, atingiuAcumulado,
+    dias: avaliados, quantidadeDias, metaDiaria, valorDiario, realizadoSemanal: realizadoInformado, saldoInicial,
+    diasAtingidos, todosDiasInformados, todosDiasAtingidos: baseIntegralElegivel, atingiuAcumulado,
     gorduraFinal: ultimo?.gorduraAposDia || 0,
     deficitFinal: ultimo?.deficitAposDia || 0,
     bonusBase: Math.round(bonusBase * 100) / 100
@@ -1768,7 +1769,7 @@ function calcularPixIndividual(lancamento) {
    */
   const bonusBase =
     regraDiaria
-      ? (equipePendente?0:apuracaoDiaria.bonusBase)
+      ? (equipePendente||semMeta?0:apuracaoDiaria.bonusBase)
       : (
           dadosCriticosCompletos && atingiuMeta
             ? politica.bonusBase
@@ -1786,7 +1787,7 @@ function calcularPixIndividual(lancamento) {
       : campoPixRealmenteInformado(lancamento, "ticketMedio", "ticketMedioInformado");
 
   const metaSemanalElegivel = regraDiaria
-    ? !!apuracaoDiaria?.atingiuAcumulado
+    ? !semMeta && !!apuracaoDiaria?.atingiuAcumulado
     : dadosCriticosCompletos && atingiuMeta;
   const bonusFaixa =
     !equipePendente && indicadorInformado && metaSemanalElegivel
@@ -1921,15 +1922,15 @@ function calcularPixIndividual(lancamento) {
     : 0;
   const justificativaDiariaPix = () => {
     if (semMeta) return lancamento.motivoNaoHabilitado || "Meta semanal não cadastrada; não é possível calcular as metas diárias.";
-    if (!apuracaoDiaria?.quantidadeDias) return "Nenhum dia selecionado para avaliação. Selecione os dias e informe o realizado.";
-    if (!diasAvaliadosPix.length) return "Aguardando lançamento do realizado nos dias selecionados.";
+    if (!apuracaoDiaria?.atingiuAcumulado && !apuracaoDiaria?.quantidadeDias) return "Nenhum dia selecionado para avaliação. Selecione os dias e informe o realizado.";
+    if (!apuracaoDiaria?.atingiuAcumulado && !diasAvaliadosPix.length) return "Aguardando lançamento do realizado nos dias selecionados.";
     const partes = [];
     if (apuracaoDiaria.todosDiasAtingidos) {
       partes.push("Todos os dias selecionados atingidos: 100% do bônus-base semanal");
     } else if (apuracaoDiaria.atingiuAcumulado) {
-      partes.push("Meta semanal acumulada atingida, mas nem todos os dias cumpridos: bônus-base de 70% (penalidade de 30%)");
+      partes.push("Meta semanal atingida, mas nem todos os dias cumpridos ou comprovados: bônus-base de 70% (penalidade de 30%)");
     } else {
-      partes.push("Meta semanal acumulada não atingida: bônus-base e bônus de ticket/margem R$ 0,00, mesmo com dias individuais cumpridos");
+      partes.push("Meta semanal não atingida: bônus-base e bônus de ticket/margem R$ 0,00, mesmo com dias individuais cumpridos");
     }
     if (diasPendentesPix > 0) partes.push(`${diasPendentesPix} dia(s) ainda sem lançamento`);
     if (apuracaoDiaria.deficitFinal > 0) partes.push(`déficit acumulado: ${pixMoeda(apuracaoDiaria.deficitFinal)}`);
@@ -3508,8 +3509,8 @@ function renderPoliticasPix() {
     </div>
     ${novaRegra ? `<section class="pix-policy-general">
       <h3>📋 REGRAS GERAIS — PIX DO PRESIDENTE</h3><div>
-        <span><b>Meta semanal e faixas:</b> abaixo de 100% da meta acumulada, base e ticket/margem são R$ 0. Ao atingir a semana, aplica-se a maior faixa do cargo, sem somar faixas anteriores.</span>
-        <span><b>Base diária:</b> meta semanal dividida pelos dias selecionados. Semana e todos os dias atingidos: base integral; semana atingida e algum dia não cumprido: metade da base.</span>
+        <span><b>Meta semanal e faixas:</b> abaixo de 100% da meta semanal, base e ticket/margem são R$ 0. Ao atingir a semana, aplica-se a maior faixa do cargo, sem somar faixas anteriores.</span>
+        <span><b>Base diária:</b> meta semanal dividida pelos dias selecionados. Semana e todos os dias atingidos: base integral; semana atingida e algum dia não cumprido: 70% da base (redução de 30%).</span>
         <span><b>Calendário:</b> gordura ou déficit segue para os próximos dias e semanas da mesma competência. Datas não se repetem para o colaborador; domingos não podem ser selecionados.</span>
         <span><b>O.S. na semana 4:</b> somente Consultor Técnico informa o percentual. Acima de 28%, desconto de 50% sobre o subtotal da semana, incluindo o NPS liberado.</span>
 </div></section>` : `<p class="pix-policy-legacy-period">Regulamento histórico da competência selecionada, até outubro de 2026, inclusive. Regras e penalidades detalhadas abaixo de cada cargo. O modelo diário e o cofrinho semanal começam em novembro/2026.</p>`}
