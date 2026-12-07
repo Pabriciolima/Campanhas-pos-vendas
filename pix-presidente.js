@@ -1318,7 +1318,7 @@ function calcularBaseDiariaPix(lancamento, politica) {
   const todosDiasInformados = quantidadeDias > 0 && avaliados.every(dia => dia.informado);
   const todosDiasAtingidos = todosDiasInformados && diasAtingidos === quantidadeDias;
   // A gordura/déficit transportada participa do resultado acumulado da semana.
-  const realizadoInformado = realizadoSemanalLegadoPix(lancamento);
+  const realizadoInformado = todosDiasInformados ? realizadoSemanal : realizadoSemanalLegadoPix(lancamento);
   const metaSemanalAjustada = Math.max(0, metaSemanal - saldoInicial);
   const atingiuAcumulado = metaSemanal > 0 && realizadoInformado >= metaSemanalAjustada - 0.000001;
   const baseIntegralElegivel = todosDiasAtingidos && realizadoSemanal >= metaSemanalAjustada - 0.000001;
