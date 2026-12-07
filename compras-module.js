@@ -1,3 +1,4 @@
+import {ehHistoricoPrevencao,lerHistoricoPrevencao,calcularPrevencaoCasa} from './compras-prevencao-core.js?v=20261207-prevencao5';
 import {avaliarCarroParado,aplicarCarroParado,casaDieselCarro} from './compras-carro-parado.js?v=20261207-rateio4';
 import {instalarCarroParadoCompras} from './compras-carro-parado-ui.js?v=20261207-rateio4';
 import {autenticarModulo} from './modulos-edge.js';
@@ -15,12 +16,12 @@ import {lerPrintsABC, consolidarPrintsABC, CASAS_ABC} from "./compras-imagens.js
 
 import {bancoCompras,collection,getDocs,doc,setDoc,deleteDoc,writeBatch,serverTimestamp} from "./compras-supabase.js?v=20261028-supabase";
 
-import {calcularObsolescenciaCasa,consolidarMetricasCasas,prepararSubstituicaoMetrica,lerPercentualObsoleto} from "./compras-obsolescencia.js?v=20261207-carro1";
+import {calcularObsolescenciaCasa,consolidarMetricasCasas,prepararSubstituicaoMetrica,lerPercentualObsoleto} from "./compras-obsolescencia.js?v=20261207-prevencao5";
 import {calcularDisponibilidadeCasa,parcelaCasa} from "./compras-apuracao.js?v=20261028-rateio";
 
 import {analisarOsCompras,escopoOsCompras,calcularOsResponsavel,rankingMotivosOs} from "./compras-os.js?v=20261030-fiat";
 
-import {htmlApuracaoVisual,configurarApuracaoVisual,filtrarApuracaoVisual} from "./compras-apuracao-ui.js?v=20261207-rateio4";
+import {htmlApuracaoVisual,configurarApuracaoVisual,filtrarApuracaoVisual} from "./compras-apuracao-ui.js?v=20261207-prevencao5";
 
 const VERSAO = "2026.07.23-15";
 const TAMANHO_LOTE = 400;
@@ -1112,7 +1113,8 @@ function calcularApuracaoResponsavel(
       const parcelaObsolescencia = parcelaCasa(POLITICA.obsolescencia.bonusMaximo,quantidadeCasasRateio,indiceCasa);
       const parcelaCobertura=parcelaCasa(POLITICA.cobertura.bonusMaximo,quantidadeCasasRateio,indiceCasa);
       const calculoCobertura=calcularCoberturaCasa(item.competenciaAnteriorFonte===anteriorCompetencia?item.coberturaAnteriorFonte:anterior?.coberturaEstoque,item.coberturaEstoque,parcelaCobertura,{...POLITICA.cobertura,meta:metaCoberturaCasa(item)});
-      const calculoObsolescencia = calcularObsolescenciaCasa(anterior?.indiceObsolescencia,item.indiceObsolescencia,parcelaObsolescencia);
+      const prevencao=item.prevencaoOrigem==='ULTIMA_COMPRA_H_VALOR_ESTOQUE_N'?calcularPrevencaoCasa(item.prevencaoCompetenciaAnterior===anteriorCompetencia?item.prevencaoValorAnterior:anterior?.prevencaoOrigem===item.prevencaoOrigem?anterior.prevencaoValorAtual:null,item.prevencaoValorAtual,parcelaObsolescencia):null;
+      const calculoObsolescencia = prevencao?{reducao:prevencao.reducaoValor,reducaoBonificada:Math.max(0,prevencao.reducaoValor||0),bonus:prevencao.bonus,status:prevencao.status,possuiHistorico:prevencao.anterior!==null}:calcularObsolescenciaCasa(anterior?.indiceObsolescencia,item.indiceObsolescencia,parcelaObsolescencia);
 
       return {
         unidade:
@@ -1125,6 +1127,8 @@ function calcularApuracaoResponsavel(
         regiao:
           item.regiao || "",
         metaCobertura:metaCoberturaCasa(item), coberturaAtual:calculoCobertura.atual, coberturaAnterior:calculoCobertura.anterior, variacaoCobertura:calculoCobertura.variacao, atingiuCobertura:calculoCobertura.atingiu, bonusCobertura:calculoCobertura.bonus, parcelaCobertura, statusCobertura:calculoCobertura.status, origemCobertura:item.origemCobertura||"",
+        prevencao,
+        prevencaoSerieMensal:item.prevencaoSerieMensal||[],
         carroParadoPercentual:item.carroParadoPercentual ?? null,
         controleOs:item.controleOs ?? null,
         totalOs:item.totalOs ?? null,
@@ -1141,10 +1145,9 @@ function calcularApuracaoResponsavel(
           item.disponibilidadeTotal,
 
         obsolescenciaAtual:
-          item.indiceObsolescencia,
+          prevencao?prevencao.atual:item.indiceObsolescencia,
         obsolescenciaAnterior:
-          anterior?.indiceObsolescencia ??
-          null,
+          prevencao?prevencao.anterior:(anterior?.indiceObsolescencia ?? null),
         reducaoObsolescencia:
           calculoObsolescencia.reducao,
         reducaoBonificada:
@@ -1645,10 +1648,10 @@ function mapaImportacao() {
     indiceObsolescencia:
       localizarColuna([
         "Indice Obsolescencia",
-        "Índice Obsolescência",
+        "Índice Prevenção à Obsolescência",
         "Indice de Obsolescencia",
         "Obsolescencia",
-        "Obsolescência",
+        "Prevenção à Obsolescência",
         "Classificacao D",
         "Classificação D",
         "% D"
@@ -2502,7 +2505,7 @@ function processarObsolescencia365() {
 
   if (!linhasValidas.length) {
     importacao.erros.push(
-      "Nenhuma unidade válida foi encontrada na planilha de obsolescência."
+      "Nenhuma unidade válida foi encontrada na planilha de prevenção à obsolescência."
     );
 
     return;
@@ -2552,13 +2555,13 @@ function processarObsolescencia365() {
           colunaValorOrigem: "H",
 
           observacao:
-            "Percentual da coluna I (maior que 365 dias); comparar com a mesma casa no mês imediatamente anterior."
+            "Formato legado de estoque acima de 365 dias; comparar com a mesma casa no mês imediatamente anterior."
         };
       }
     );
 
   importacao.avisos.push(
-    `${importacao.registros.length} unidade(s) de obsolescência serão comparadas com o mês anterior.`
+    `${importacao.registros.length} unidade(s) de prevenção à obsolescência serão comparadas com o mês anterior.`
   );
 
   if (
@@ -2572,7 +2575,7 @@ function processarObsolescencia365() {
     )
   ) {
     importacao.avisos.push(
-      "Não existe planilha do mês anterior. Esta competência será tratada como primeira medição e não gerará bônus de obsolescência."
+      "Não existe planilha do mês anterior. Esta competência será tratada como primeira medição e não gerará bônus de prevenção à obsolescência."
     );
   }
 }
@@ -2601,6 +2604,9 @@ function processarImportacao() {
   importacao.registros = [];
   importacao.erros = [];
   importacao.avisos = [];
+  if(importacao.formatoEspecial==='prevencao_historico'){
+   try{const dados=lerHistoricoPrevencao(importacao.matrizPrevencao,importacao.competencia,u=>casaEquipeCompras({unidade:u})?.unidade||null);importacao.registros=dados.registros.map(r=>({...r,arquivoOrigem:importacao.arquivo?.name||'',abaOrigem:importacao.aba,responsaveisVinculados:state.responsaveis.filter(p=>p.ativo!==false&&unidadeCorresponde(p,r)).map(p=>p.nome).join(', ')}));importacao.avisos=dados.avisos;}catch(e){importacao.erros.push(e.message);}renderizarImportacao();return;
+  }
   if(importacao.formatoEspecial==='cobertura_estoque'){const dados=lerCoberturaEstoque(importacao.matrizCobertura,importacao.competencia);Object.assign(importacao,dados,{tipo:"cobertura"});renderizarImportacao();return;}
   if(importacao.competenciaImagens && importacao.competenciaImagens !== importacao.competencia){
     importacao.erros.push("A competência dos prints mudou. Abra Conferir prints do conjunto e confirme novamente o mês.");
@@ -2651,7 +2657,7 @@ function processarImportacao() {
 
   if (!tipo) {
     importacao.erros.push(
-      "Não foi possível identificar as colunas de disponibilidade, obsolescência ou controle de O.S."
+      "Não foi possível identificar as colunas de disponibilidade, prevenção à obsolescência ou controle de O.S."
     );
 
     renderizarImportacao();
@@ -2679,7 +2685,7 @@ function processarImportacao() {
     mapa.indiceObsolescencia < 0
   ) {
     importacao.erros.push(
-      "A coluna de Índice de Obsolescência não foi encontrada."
+      "A coluna de Índice de Prevenção à Obsolescência não foi encontrada."
     );
   }
 
@@ -3000,6 +3006,8 @@ function carregarAbaImportacao(
       }
     );
 
+  if(ehHistoricoPrevencao(matriz)){importacao.formatoEspecial='prevencao_historico';importacao.matrizPrevencao=matriz;importacao.headers=matriz[0];importacao.rows=matriz.slice(1);importacao.tipo='obsolescencia';$('#comprasImportTipo').value='obsolescencia';processarImportacao();return;}
+  importacao.matrizPrevencao=null;
   if(ehPlanilhaCobertura(matriz)){importacao.formatoEspecial="cobertura_estoque";importacao.matrizCobertura=matriz;importacao.headers=matriz[1]||[];importacao.rows=matriz;importacao.tipo="cobertura";$("#comprasImportTipo").value="cobertura";processarImportacao();return;}
   importacao.matrizCobertura=null;
   importacao.formatoEspecial =
@@ -3189,6 +3197,7 @@ function limparImportacao() {
   importacao.erros = [];
   importacao.avisos = [];
   importacao.formatoEspecial = "";
+  importacao.matrizPrevencao=null;
   importacao.processando = false;
 
   const input =
@@ -3939,7 +3948,7 @@ function htmlPaginas() {
       <section class="cmp-overview-section" aria-labelledby="cmpOverviewIndicadores"><header><div><small>RESULTADO DA CAMPANHA</small><h2 id="cmpOverviewIndicadores">Resultado por indicador</h2></div></header><div id="comprasResumoIndicadores" class="cmp-overview-metrics"></div></section>
       <section class="compras-panel cmp-overview-team"><header class="compras-panel-header"><div><small>EQUIPE</small><h3>Bonificação por colaborador</h3><p>Ordenado pelo total apurado. Consulte os cálculos por casa na apuração.</p></div><button type="button" class="compras-btn compras-btn-light" data-compras-nav="apuracao">Abrir apuração</button></header><div id="comprasRanking" class="compras-table-wrap" role="region" aria-label="Bonificação por colaborador" tabindex="0"></div></section>
       <div class="cmp-overview-analysis"><h2>Análises complementares</h2><p>Abra somente a informação que deseja conferir.</p>
-      <details class="cmp-analysis"><summary>Evolução da obsolescência por casa</summary>${htmlAcompanhamentoObsolescencia()}</details>
+      <details class="cmp-analysis"><summary>Evolução da prevenção à obsolescência por casa</summary>${htmlAcompanhamentoObsolescencia()}</details>
       <details class="cmp-analysis"><summary>O.S. em aberto e ranking de justificativas</summary>${htmlRankingOsCompras()}</details></div>
     </section>
 
@@ -3980,7 +3989,7 @@ function htmlPaginas() {
         <p id="cmpImportMesAjuda" class="cmp-import-help">Confira a competência: o arquivo será aplicado somente ao mês selecionado.</p>
         <div class="cmp-import-indicators" role="group" aria-label="Indicador para importar">
           <button type="button" class="cmp-import-indicator" data-cmp-import-tipo="disponibilidade" aria-pressed="false"><span class="cmp-import-icon" aria-hidden="true">A/B</span><span><strong>Disponibilidade A/B</strong><small>Planilha ou prints das casas</small><span class="cmp-import-state" data-cmp-import-estado>Pendente</span></span></button>
-          <button type="button" class="cmp-import-indicator" data-cmp-import-tipo="obsolescencia" aria-pressed="false"><span class="cmp-import-icon" aria-hidden="true">365</span><span><strong>Obsolescência</strong><small>Percentual da coluna I · comparação mensal</small><span class="cmp-import-state" data-cmp-import-estado>Pendente</span></span></button>
+          <button type="button" class="cmp-import-indicator" data-cmp-import-tipo="obsolescencia" aria-pressed="false"><span class="cmp-import-icon" aria-hidden="true">H/N</span><span><strong>Prevenção à Obsolescência</strong><small>Última compra H · Valor Estoque N · Empresa X</small><span class="cmp-import-state" data-cmp-import-estado>Pendente</span></span></button>
           <button type="button" class="cmp-import-indicator" data-cmp-import-tipo="os" aria-pressed="false"><span class="cmp-import-icon" aria-hidden="true">O.S.</span><span><strong>O.S. aguardando Compras</strong><small>Filial na coluna A · motivo na J</small><span class="cmp-import-state" data-cmp-import-estado>Pendente</span></span></button>
         <button type="button" class="cmp-import-indicator" data-cmp-import-tipo="cobertura" aria-pressed="false"><span class="cmp-import-icon" aria-hidden="true">≤5/4</span><span><strong>Cobertura de estoque</strong><small>Fiat ≤ 5 · Diesel ≤ 4</small><span class="cmp-import-state" data-cmp-import-estado>Pendente</span></span></button></div>
         <p class="cmp-import-detection" data-cmp-import-deteccao role="status">Identificação automática ativada.</p>
@@ -3996,7 +4005,7 @@ function htmlPaginas() {
         </label>
         <p id="comprasLeituraStatus" role="status" aria-live="polite"></p>
         <button type="button" id="comprasReverPrints" class="compras-btn compras-btn-light" hidden>Conferir prints do conjunto</button>
-        <details class="cmp-import-options"><summary>Configurações do arquivo e modelo</summary><div class="cmp-import-options-grid"><label class="compras-field"><span>Identificação do indicador</span><select id="comprasImportTipo"><option value="auto">Identificar automaticamente</option><option value="consolidado">Arquivo consolidado</option><option value="disponibilidade">Disponibilidade A/B</option><option value="obsolescencia">Obsolescência</option><option value="os">Controle de O.S.</option><option value="cobertura">Cobertura de estoque</option></select></label><label class="compras-field"><span>Aba da planilha</span><select id="comprasImportAba"><option>Aguardando arquivo</option></select></label><button type="button" id="btnModeloCompras" class="compras-btn compras-btn-light">Baixar modelo</button></div></details>
+        <details class="cmp-import-options"><summary>Configurações do arquivo e modelo</summary><div class="cmp-import-options-grid"><label class="compras-field"><span>Identificação do indicador</span><select id="comprasImportTipo"><option value="auto">Identificar automaticamente</option><option value="consolidado">Arquivo consolidado</option><option value="disponibilidade">Disponibilidade A/B</option><option value="obsolescencia">Prevenção à Obsolescência</option><option value="os">Controle de O.S.</option><option value="cobertura">Cobertura de estoque</option></select></label><label class="compras-field"><span>Aba da planilha</span><select id="comprasImportAba"><option>Aguardando arquivo</option></select></label><button type="button" id="btnModeloCompras" class="compras-btn compras-btn-light">Baixar modelo</button></div></details>
       </section>
       <section class="compras-panel cmp-import-review" data-cmp-import-review hidden>
         <header class="cmp-import-section-head"><div><span class="cmp-import-step">03</span><h2>Confira antes de salvar</h2></div><span class="cmp-import-unsaved" data-cmp-import-status>Nada foi salvo ainda</span></header>
@@ -4014,7 +4023,7 @@ function htmlPaginas() {
       <p class="cmp-apuracao-intro">Confira o valor de cada colaborador. Abra a conferência para entender o cálculo de cada indicador, casa por casa.</p>
       <div id="comprasApuracaoTabela"></div>
       <details class="cmp-analysis"><summary>Ranking dos motivos das O.S. em aberto</summary>${htmlRankingOsCompras()}</details>
-      <details class="cmp-analysis"><summary>Acompanhar evolução da obsolescência</summary>${htmlAcompanhamentoObsolescencia()}</details>
+      <details class="cmp-analysis"><summary>Acompanhar evolução da prevenção à obsolescência</summary>${htmlAcompanhamentoObsolescencia()}</details>
       <details class="cmp-analysis"><summary>Planilhas usadas nesta competência</summary><section class="compras-panel"><div id="comprasEvidenciasTabela"></div></section></details>
     </section>
 
@@ -4135,23 +4144,23 @@ function htmlConteudoPoliticas(){
  const a=politicaCompras({politica:'analista'},state.competencia),b=politicaCompras({politica:'assistente'},state.competencia),nova=a.cobertura.bonusMaximo>0;
  const total=p=>p.disponibilidadeA.bonus+p.disponibilidadeB.bonus+p.obsolescencia.bonusMaximo+p.controleOs.bonus+p.cobertura.bonusMaximo;
  return `<p class="cmp-policy-intro">Regras de ${competenciaBr(state.competencia)}. ${nova?'Nova distribuição vigente desde outubro/2026.':'Política anterior a outubro/2026 preservada.'}</p>
- <section class="cmp-policy-benefit"><div><span class="cmp-policy-eyebrow">ANALISTAS E ASSISTENTES · CAMPANHA MENSAL</span><h2>Bonificação conforme a atuação</h2><p>${nova?'Quatro indicadores: disponibilidade A/B, O.S., obsolescência e redução de cobertura.':'Disponibilidade A e B, obsolescência e O.S.'}</p>${nova?'<p><strong>Analistas e assistentes: cobertura atual até 5,0 na Fiat e até 4,0 na Diesel bonifica a casa. R$ 300 por pessoa divididos entre todas as suas casas.</strong></p>':''}</div><div class="cmp-policy-ceiling"><span>Potencial mensal · Analista</span><strong>${moeda(total(a))}</strong><span>Potencial mensal · Assistente</span><strong>${moeda(total(b))}</strong><small>${nova?'Potencial de R$ 1.200 por pessoa ao atingir todas as metas. Orçamento máximo dos sete: R$ 8.400.':'Ao atingir todas as condições da política.'}</small></div></section>
- ${nova?`<section class="compras-panel cmp-policy-budget" aria-labelledby="cmpPolicyBudgetTitulo"><header class="compras-panel-header"><div><small>DISTRIBUIÇÃO APROVADA · 7 COLABORADORES</small><h3 id="cmpPolicyBudgetTitulo">Pesos e orçamento por indicador</h3></div></header><div class="compras-table-wrap" role="region" aria-label="Distribuição da bonificação por cargo" tabindex="0"><table class="compras-table"><thead><tr><th scope="col">Indicador</th><th scope="col">Analista · por pessoa</th><th scope="col">Assistente · por pessoa</th><th scope="col">Equipe · 3 analistas + 4 assistentes</th></tr></thead><tbody>${[['Disponibilidade A/B',a.disponibilidadeA.bonus+a.disponibilidadeB.bonus,b.disponibilidadeA.bonus+b.disponibilidadeB.bonus],['O.S. aguardando Compras',a.controleOs.bonus,b.controleOs.bonus],['Redução de obsolescência',a.obsolescencia.bonusMaximo,b.obsolescencia.bonusMaximo],['Cobertura · Fiat ≤ 5 / Diesel ≤ 4',a.cobertura.bonusMaximo,b.cobertura.bonusMaximo]].map(([nome,va,vb])=>`<tr><th scope="row">${nome}</th><td>${moeda(va)}</td><td>${moeda(vb)}</td><td>${moeda(va*3+vb*4)}</td></tr>`).join('')}</tbody><tfoot><tr><th scope="row">Potencial mensal</th><td><strong>${moeda(total(a))}</strong></td><td><strong>${moeda(total(b))}</strong></td><td><strong>${moeda(total(a)*3+total(b)*4)}</strong></td></tr></tfoot></table></div><p class="cmp-policy-budget-note">A/B: ${moeda(a.disponibilidadeA.bonus)} para A + ${moeda(a.disponibilidadeB.bonus)} para B por analista; ${moeda(b.disponibilidadeA.bonus)} para cada curva por assistente. Valores máximos condicionados às metas, sem pagamento garantido.</p></section>`:''}
+ <section class="cmp-policy-benefit"><div><span class="cmp-policy-eyebrow">ANALISTAS E ASSISTENTES · CAMPANHA MENSAL</span><h2>Bonificação conforme a atuação</h2><p>${nova?'Quatro indicadores: disponibilidade A/B, O.S., prevenção à obsolescência e redução de cobertura.':'Disponibilidade A e B, prevenção à obsolescência e O.S.'}</p>${nova?'<p><strong>Analistas e assistentes: cobertura atual até 5,0 na Fiat e até 4,0 na Diesel bonifica a casa. R$ 300 por pessoa divididos entre todas as suas casas.</strong></p>':''}</div><div class="cmp-policy-ceiling"><span>Potencial mensal · Analista</span><strong>${moeda(total(a))}</strong><span>Potencial mensal · Assistente</span><strong>${moeda(total(b))}</strong><small>${nova?'Potencial de R$ 1.200 por pessoa ao atingir todas as metas. Orçamento máximo dos sete: R$ 8.400.':'Ao atingir todas as condições da política.'}</small></div></section>
+ ${nova?`<section class="compras-panel cmp-policy-budget" aria-labelledby="cmpPolicyBudgetTitulo"><header class="compras-panel-header"><div><small>DISTRIBUIÇÃO APROVADA · 7 COLABORADORES</small><h3 id="cmpPolicyBudgetTitulo">Pesos e orçamento por indicador</h3></div></header><div class="compras-table-wrap" role="region" aria-label="Distribuição da bonificação por cargo" tabindex="0"><table class="compras-table"><thead><tr><th scope="col">Indicador</th><th scope="col">Analista · por pessoa</th><th scope="col">Assistente · por pessoa</th><th scope="col">Equipe · 3 analistas + 4 assistentes</th></tr></thead><tbody>${[['Disponibilidade A/B',a.disponibilidadeA.bonus+a.disponibilidadeB.bonus,b.disponibilidadeA.bonus+b.disponibilidadeB.bonus],['O.S. aguardando Compras',a.controleOs.bonus,b.controleOs.bonus],['Prevenção à Obsolescência',a.obsolescencia.bonusMaximo,b.obsolescencia.bonusMaximo],['Cobertura · Fiat ≤ 5 / Diesel ≤ 4',a.cobertura.bonusMaximo,b.cobertura.bonusMaximo]].map(([nome,va,vb])=>`<tr><th scope="row">${nome}</th><td>${moeda(va)}</td><td>${moeda(vb)}</td><td>${moeda(va*3+vb*4)}</td></tr>`).join('')}</tbody><tfoot><tr><th scope="row">Potencial mensal</th><td><strong>${moeda(total(a))}</strong></td><td><strong>${moeda(total(b))}</strong></td><td><strong>${moeda(total(a)*3+total(b)*4)}</strong></td></tr></tfoot></table></div><p class="cmp-policy-budget-note">A/B: ${moeda(a.disponibilidadeA.bonus)} para A + ${moeda(a.disponibilidadeB.bonus)} para B por analista; ${moeda(b.disponibilidadeA.bonus)} para cada curva por assistente. Valores máximos condicionados às metas, sem pagamento garantido.</p></section>`:''}
  ${nova?'<section class="compras-panel"><header class="compras-panel-header"><div><small>LIDERANÇA · ADICIONAL À BASE DE SETE</small><h3>Bruno e Ricardo: bonificação pela média da equipe</h3></div></header><p><strong>BRUNO VITOR DA PAZ SILVA:</strong> média dos ganhos × 1,30 (acréscimo de 30%). <strong>RICARDO WENDELL PEREIRA:</strong> média dos ganhos × 2.</p><p>A média considera os ganhos efetivamente apurados dos sete participantes da base, incluindo valores zerados e ajustes manuais identificados. Bruno e Ricardo não entram no denominador, nem no cálculo um do outro. O valor final é arredondado para centavos, sem arredondar a média antes de multiplicar.</p><p>Com a base inteira ganhando R$ 1.200 por pessoa: Bruno recebe R$ 1.560 e Ricardo R$ 2.400. Orçamento potencial da base: R$ 8.400; liderança: R$ 3.960; <strong>total geral: R$ 12.360 para nove colaboradores.</strong></p></section>':''}
  <div class="cmp-policy-section-title"><h2>Como conquistar cada bônus</h2><p>Valores máximos por colaborador. Disponibilidade A e B têm verbas separadas.</p></div><div class="cmp-policy-cards">${htmlPoliticas()}</div>
  ${nova?'<aside class="cmp-policy-warning"><span class="cmp-policy-warning-icon" aria-hidden="true">!</span><div><h2>Redução de cobertura · R$ 300 por colaborador</h2><p>Analistas e assistentes: cobertura atual: Fiat ≤ 5,0; Diesel ≤ 4,0, usando o índice completo, sem arredondar. R$ 300 divididos entre todas as casas cadastradas. Acima da meta da casa ou sem dado atual, a casa não recebe sua parcela. O mês anterior serve para acompanhar a evolução; uma redução que continue acima da meta da casa não bonifica. Este indicador é distinto da cobertura de filiais de O.S.</p></div></aside>':''}
- <aside class="cmp-policy-warning"><span class="cmp-policy-warning-icon" aria-hidden="true">!</span><div><h2>Penalidades e bloqueios de bonificação</h2><p>Não cumprir uma condição impede somente a parcela ou o bônus do respectivo indicador.</p><ul><li><strong>A/B:</strong> casa abaixo de 95% em A ou 90% em B, ou sem percentual, não recebe a parcela correspondente. Não há redistribuição.</li><li><strong>Obsolescência:</strong> percentual igual, maior ou sem comparação válida com o mês imediatamente anterior não bonifica a casa.</li><li><strong>O.S.:</strong> média acima de 10% ou qualquer casa sem dados impede o bônus do cargo: analista ${moeda(a.controleOs.bonus)}; assistente ${moeda(b.controleOs.bonus)}.</li>${nova?'<li><strong>Cobertura, para todos:</strong> índice atual acima da meta da casa ou sem dado válido não paga a parcela da casa. Reduzir e continuar acima da meta da casa não é suficiente.</li>':''}</ul></div></aside>
+ <aside class="cmp-policy-warning"><span class="cmp-policy-warning-icon" aria-hidden="true">!</span><div><h2>Penalidades e bloqueios de bonificação</h2><p>Não cumprir uma condição impede somente a parcela ou o bônus do respectivo indicador.</p><ul><li><strong>A/B:</strong> casa abaixo de 95% em A ou 90% em B, ou sem percentual, não recebe a parcela correspondente. Não há redistribuição.</li><li><strong>Prevenção à Obsolescência:</strong> percentual igual, maior ou sem comparação válida com o mês imediatamente anterior não bonifica a casa.</li><li><strong>O.S.:</strong> média acima de 10% ou qualquer casa sem dados impede o bônus do cargo: analista ${moeda(a.controleOs.bonus)}; assistente ${moeda(b.controleOs.bonus)}.</li>${nova?'<li><strong>Cobertura, para todos:</strong> índice atual acima da meta da casa ou sem dado válido não paga a parcela da casa. Reduzir e continuar acima da meta da casa não é suficiente.</li>':''}</ul></div></aside>
  <section class="cmp-policy-reference"><h2>Exemplos e critérios de conferência</h2><p>Abra os detalhes para conferir o rateio e as fontes.</p>
- <details class="cmp-analysis"><summary>Exemplos de rateio e metas</summary><div class="cmp-policy-detail"><dl class="cmp-policy-examples"><div><dt>Disponibilidade A/B</dt><dd>Analista: ${moeda(a.disponibilidadeA.bonus)} para A + ${moeda(a.disponibilidadeB.bonus)} para B. Assistente: ${moeda(b.disponibilidadeA.bonus)} para A + ${moeda(b.disponibilidadeB.bonus)} para B. Cada verba é dividida entre todas as casas cadastradas; A e B são conquistadas independentemente.</dd></div><div><dt>Exemplo · seis casas</dt><dd>Uma casa de assistente que atinge A recebe ${moeda(parcelaCasa(b.disponibilidadeA.bonus,6,0))}. Com todas atingindo A, recebe ${moeda(b.disponibilidadeA.bonus)}. Na obsolescência, cada casa que reduz recebe ${moeda(parcelaCasa(b.obsolescencia.bonusMaximo,6,0))}.</dd></div><div><dt>O.S. aguardando Compras</dt><dd>Média simples de todas as casas até 10%, com todas informadas, paga ${moeda(a.controleOs.bonus)} para analista ou ${moeda(b.controleOs.bonus)} para assistente, uma única vez.</dd></div>${nova?'<div><dt>Cobertura · exemplos</dt><dd>Com seis casas, cada casa na meta recebe R$ 50,00. Fiat: 5 atende e 5,000001 não atende. Diesel: 4 atende e 4,000569 não atende. Reduzir e continuar acima da meta não bonifica. O mês anterior serve ao acompanhamento. São índices da planilha, sem conversão para 0,04 ou 0,05. Jeep RAM mantém a meta anterior de 4,0, pois não foi incluída nesta alteração.</dd></div>':''}</dl></div></details>
+ <details class="cmp-analysis"><summary>Exemplos de rateio e metas</summary><div class="cmp-policy-detail"><dl class="cmp-policy-examples"><div><dt>Disponibilidade A/B</dt><dd>Analista: ${moeda(a.disponibilidadeA.bonus)} para A + ${moeda(a.disponibilidadeB.bonus)} para B. Assistente: ${moeda(b.disponibilidadeA.bonus)} para A + ${moeda(b.disponibilidadeB.bonus)} para B. Cada verba é dividida entre todas as casas cadastradas; A e B são conquistadas independentemente.</dd></div><div><dt>Exemplo · seis casas</dt><dd>Uma casa de assistente que atinge A recebe ${moeda(parcelaCasa(b.disponibilidadeA.bonus,6,0))}. Com todas atingindo A, recebe ${moeda(b.disponibilidadeA.bonus)}. Na prevenção à obsolescência, cada casa que reduz recebe ${moeda(parcelaCasa(b.obsolescencia.bonusMaximo,6,0))}.</dd></div><div><dt>O.S. aguardando Compras</dt><dd>Média simples de todas as casas até 10%, com todas informadas, paga ${moeda(a.controleOs.bonus)} para analista ou ${moeda(b.controleOs.bonus)} para assistente, uma única vez.</dd></div>${nova?'<div><dt>Cobertura · exemplos</dt><dd>Com seis casas, cada casa na meta recebe R$ 50,00. Fiat: 5 atende e 5,000001 não atende. Diesel: 4 atende e 4,000569 não atende. Reduzir e continuar acima da meta não bonifica. O mês anterior serve ao acompanhamento. São índices da planilha, sem conversão para 0,04 ou 0,05. Jeep RAM mantém a meta anterior de 4,0, pois não foi incluída nesta alteração.</dd></div>':''}</dl></div></details>
  <details class="cmp-analysis"><summary>Casas consideradas e critérios de cálculo</summary><div class="cmp-policy-detail"><ul><li>Somente as casas vinculadas ao colaborador participam. Diesel, Fiat e Jeep RAM são separados mesmo na mesma cidade.</li><li>O rateio considera todas as casas cadastradas. Parcelas não conquistadas não são transferidas. Centavos residuais garantem o fechamento exato da verba do cargo.</li><li>Curva C não é avaliada nem bonifica.</li><li>O.S. usa os percentuais completos, sem arredondar para decidir. Justificativa vazia participa do total como não informada.</li></ul></div></details>
- <details class="cmp-analysis"><summary>De onde vêm os dados importados</summary><div class="cmp-policy-detail"><dl class="cmp-policy-examples"><div><dt>Disponibilidade</dt><dd>Planilha ou prints de Disponibilidade por Curva ABC, percentuais A e B por casa.</dd></div><div><dt>Obsolescência</dt><dd>Estoque por Classificação de Dias Último Movimento, coluna I (maior que 365 dias), contra a mesma casa no mês imediatamente anterior.</dd></div><div><dt>O.S.</dt><dd>ANÁLISE DE O.S.: filial na coluna A, justificativa na J. Percentual da filial = aguardando Compras ÷ total de O.S. abertas × 100. Depois, média simples das casas do colaborador.</dd></div>${nova?'<div><dt>Redução de cobertura</dt><dd>COBERTURA DE ESTOQUE: coluna Empresa e coluna Cobertura do mês selecionado. Em outubro/2026: AD (atual) e AA (setembro). Totais dos núcleos não são importados. As colunas são identificadas pelos cabeçalhos do arquivo.</dd></div>':''}</dl></div></details></section>`;
+ <details class="cmp-analysis"><summary>De onde vêm os dados importados</summary><div class="cmp-policy-detail"><dl class="cmp-policy-examples"><div><dt>Disponibilidade</dt><dd>Planilha ou prints de Disponibilidade por Curva ABC, percentuais A e B por casa.</dd></div><div><dt>Prevenção à Obsolescência</dt><dd>Histórico de itens: Data da Última Compra (H), Valor Estoque (N) e Empresa (X) (maior que 365 dias), contra a mesma casa no mês imediatamente anterior.</dd></div><div><dt>O.S.</dt><dd>ANÁLISE DE O.S.: filial na coluna A, justificativa na J. Percentual da filial = aguardando Compras ÷ total de O.S. abertas × 100. Depois, média simples das casas do colaborador.</dd></div>${nova?'<div><dt>Redução de cobertura</dt><dd>COBERTURA DE ESTOQUE: coluna Empresa e coluna Cobertura do mês selecionado. Em outubro/2026: AD (atual) e AA (setembro). Totais dos núcleos não são importados. As colunas são identificadas pelos cabeçalhos do arquivo.</dd></div>':''}</dl></div></details></section>`;
 }
 function htmlPoliticas(){
  const a=politicaCompras({politica:'analista'},state.competencia),b=politicaCompras({politica:'assistente'},state.competencia);
  const regras=[
  ['01','Disponibilidade · Curva A',a.disponibilidadeA.bonus,b.disponibilidadeA.bonus,'Divididos entre todas as casas','Disponibilidade de pelo menos 95% em cada casa.','Cada casa que atinge a meta recebe sua parcela de A.','Abaixo de 95% ou sem percentual: a casa não recebe A.'],
  ['02','Disponibilidade · Curva B',a.disponibilidadeB.bonus,b.disponibilidadeB.bonus,'Divididos entre todas as casas','Disponibilidade de pelo menos 90% em cada casa.','Cada casa que atinge a meta recebe sua parcela de B, independentemente de A.','Abaixo de 90% ou sem percentual: a casa não recebe B.'],
- ['03','Redução de obsolescência',a.obsolescencia.bonusMaximo,b.obsolescencia.bonusMaximo,'Divididos entre todas as casas','Reduzir o percentual de estoque acima de 365 dias contra o mês imediatamente anterior.','Qualquer redução paga a parcela da casa.','Percentual igual, maior ou sem histórico válido: não bonifica a casa.'],
+ ['03','Prevenção à Obsolescência',a.obsolescencia.bonusMaximo,b.obsolescencia.bonusMaximo,'Divididos entre todas as casas','Reduzir o Valor Estoque dos itens agrupados pelo mês da última compra (H), por casa (X), em relação ao mês imediatamente anterior. Valores em N; evolução exibida em R$ e %.','Qualquer redução paga a parcela da casa.','Valor igual, maior ou sem mês anterior válido: não bonifica a casa.'],
  ['04','O.S. aguardando Compras',a.controleOs.bonus,b.controleOs.bonus,'Bônus único · sem rateio por casa','Média simples de todas as casas menor ou igual a 10%.','Com todas as casas informadas e meta atingida, recebe o bônus do cargo.','Média acima de 10% ou casa sem dados: sem bônus neste indicador.']
  ];
  return `<article class="cmp-policy-card"><h3>Carro Parado · desconto mensal</h3><p>Exclusivo Diesel: R$ 150 divididos entre todas as casas Diesel vinculadas. Cada casa acima de 30% desconta sua parcela do total mensal do colaborador (duas casas: R$ 75 por casa). Em 30% exatos não desconta. Campo vazio fica pendente e não redistribui sua parcela. O total mínimo é R$ 0. Lideranças mantêm o cálculo por média dos resultados líquidos da equipe, sem repetir o desconto.</p></article>`+regras.map(([n,nome,va,vb,modo,meta,ganho,bloqueio])=>`<article class="cmp-policy-card"><header><span class="cmp-policy-number" aria-hidden="true">${n}</span><h3>${nome}</h3></header><div class="cmp-policy-value"><span>Analista</span><strong>${moeda(va)}</strong><span>Assistente</span><strong>${moeda(vb)}</strong><span>${modo}</span></div><dl><div><dt>Meta para receber</dt><dd>${meta}</dd></div><div class="cmp-policy-positive"><dt>Benefício</dt><dd>${ganho}</dd></div><div class="cmp-policy-negative"><dt>Quando não bonifica</dt><dd>${bloqueio}</dd></div></dl></article>`).join('');
@@ -5012,7 +5021,7 @@ function renderizarDashboard() {
   // O resumo agrega cada verba uma vez; ajustes permanecem no total individual.
   $("#comprasResumoIndicadores").innerHTML = `
     <article class="cmp-overview-metric"><span class="cmp-overview-symbol" aria-hidden="true">A/B</span><h3>Disponibilidade</h3><strong>${moeda(somar(state.apuracao.map(item=>item.bonusA+item.bonusB)))}</strong><p>Curva A ≥ 95% · Curva B ≥ 90%</p><dl><div><dt>Curva A</dt><dd>${totalA} avaliações · ${moeda(somar(state.apuracao.map(item=>item.bonusA)))}</dd></div><div><dt>Curva B</dt><dd>${totalB} avaliações · ${moeda(somar(state.apuracao.map(item=>item.bonusB)))}</dd></div></dl><small>Analista: ${moeda(politicaCompras({politica:"analista"},state.competencia).disponibilidadeA.bonus)} por curva. Assistente: ${moeda(politicaCompras({politica:"assistente"},state.competencia).disponibilidadeA.bonus)} por curva. Valores divididos entre as casas de cada responsável.</small></article>
-    <article class="cmp-overview-metric"><span class="cmp-overview-symbol" aria-hidden="true">−150</span><h3>Carro Parado</h3><strong>− ${moeda(somar(state.apuracao.map(p=>p.descontoCarroParadoAplicado||0)))}</strong><p>R$ 150 divididos entre as casas Diesel: cada casa acima de 30% desconta sua parcela.</p><small>${state.apuracao.filter(p=>!p.derivada&&!p.carroParado?.completo).length} colaborador(es) com medições pendentes. Todas as filiais Diesel precisam estar informadas. Fiat e Jeep não se aplicam. Não confundir com Perf%.</small></article><article class="cmp-overview-metric"><span class="cmp-overview-symbol" aria-hidden="true">365</span><h3>Obsolescência</h3><strong>${moeda(somar(state.apuracao.map(item=>item.bonusObsolescencia)))}</strong><p>${totalObs} avaliações com redução em relação ao mês anterior</p><small>${moeda(politicaCompras({politica:"analista"},state.competencia).obsolescencia.bonusMaximo)} para analista e ${moeda(politicaCompras({politica:"assistente"},state.competencia).obsolescencia.bonusMaximo)} para assistente, divididos entre as casas. Sem histórico do mês anterior, não há bonificação.</small></article>
+    <article class="cmp-overview-metric"><span class="cmp-overview-symbol" aria-hidden="true">−150</span><h3>Carro Parado</h3><strong>− ${moeda(somar(state.apuracao.map(p=>p.descontoCarroParadoAplicado||0)))}</strong><p>R$ 150 divididos entre as casas Diesel: cada casa acima de 30% desconta sua parcela.</p><small>${state.apuracao.filter(p=>!p.derivada&&!p.carroParado?.completo).length} colaborador(es) com medições pendentes. Todas as filiais Diesel precisam estar informadas. Fiat e Jeep não se aplicam. Não confundir com Perf%.</small></article><article class="cmp-overview-metric"><span class="cmp-overview-symbol" aria-hidden="true">H/N</span><h3>Prevenção à Obsolescência</h3><strong>${moeda(somar(state.apuracao.map(item=>item.bonusObsolescencia)))}</strong><p>${totalObs} avaliações com redução de valor em relação ao mês anterior</p><small>${moeda(politicaCompras({politica:"analista"},state.competencia).obsolescencia.bonusMaximo)} para analista e ${moeda(politicaCompras({politica:"assistente"},state.competencia).obsolescencia.bonusMaximo)} para assistente, divididos entre as casas. Sem histórico do mês anterior, não há bonificação.</small></article>
     <article class="cmp-overview-metric"><span class="cmp-overview-symbol" aria-hidden="true">O.S.</span><h3>Aguardando Compras</h3><strong>${moeda(somar(state.apuracao.map(item=>item.bonusOs)))}</strong><p>${totalOs} colaboradores atingiram a meta</p><small>Analista: ${moeda(politicaCompras({politica:"analista"},state.competencia).controleOs.bonus)}. Assistente: ${moeda(politicaCompras({politica:"assistente"},state.competencia).controleOs.bonus)}, quando a média das casas é de até 10%, com todas as casas informadas.</small></article>${state.competencia>='2026-10'?`<article class="cmp-overview-metric"><span class="cmp-overview-symbol" aria-hidden="true">04</span><h3>Redução de cobertura</h3><strong>${moeda(somar(state.apuracao.map(p=>p.bonusCobertura)))}</strong><p>Analistas e assistentes: cobertura atual: Fiat ≤ 5,0; Diesel ≤ 4,0</p><small>R$ 300 por colaborador divididos entre suas casas. Comparação mensal para acompanhar a evolução.</small></article>`:''}`;
 
   const ranking =
@@ -5034,7 +5043,7 @@ function renderizarDashboard() {
               <tr>
                 <th>#</th>
                 <th>Colaborador</th>
-                <th>Disponibilidade A/B</th><th>Obsolescência</th><th>O.S.</th><th>Cobertura</th><th>Total</th>
+                <th>Disponibilidade A/B</th><th>Prevenção à Obsolescência</th><th>O.S.</th><th>Cobertura</th><th>Total</th>
               </tr>
             </thead>
 
@@ -5045,7 +5054,7 @@ function renderizarDashboard() {
                     <tr>
                       <td>${indice + 1}</td>
                       <td><strong>${escapar(item.nome)}</strong></td>
-                      <td data-label="Disponibilidade A/B">${item.derivada?"Média × "+item.multiplicador:moeda(item.bonusA+item.bonusB)}</td><td data-label="Obsolescência">${moeda(item.bonusObsolescencia)}</td><td data-label="O.S.">${moeda(item.bonusOs)}</td><td data-label="Cobertura">${moeda(item.bonusCobertura)}</td><td data-label="Total"><strong class="cmp-overview-earned">${moeda(item.bonusTotal)}</strong>${!item.derivada&&item.carroParado?.aplicavel?`<small>Carro Parado: ${item.carroParado?.penalizadas||0}/${item.carroParado?.esperadas||0} casas acima de 30%${item.carroParado?.completo?"":" · pendente"} · desconto ${moeda(item.descontoCarroParadoAplicado||0)}</small>`:""}${item.ajusteManual ? '<small>Inclui ajuste de apuração</small>' : ''}</td>
+                      <td data-label="Disponibilidade A/B">${item.derivada?"Média × "+item.multiplicador:moeda(item.bonusA+item.bonusB)}</td><td data-label="Prevenção à Obsolescência">${moeda(item.bonusObsolescencia)}</td><td data-label="O.S.">${moeda(item.bonusOs)}</td><td data-label="Cobertura">${moeda(item.bonusCobertura)}</td><td data-label="Total"><strong class="cmp-overview-earned">${moeda(item.bonusTotal)}</strong>${!item.derivada&&item.carroParado?.aplicavel?`<small>Carro Parado: ${item.carroParado?.penalizadas||0}/${item.carroParado?.esperadas||0} casas acima de 30%${item.carroParado?.completo?"":" · pendente"} · desconto ${moeda(item.descontoCarroParadoAplicado||0)}</small>`:""}${item.ajusteManual ? '<small>Inclui ajuste de apuração</small>' : ''}</td>
                     </tr>
                   `)
                   .join("")
@@ -5309,7 +5318,7 @@ function renderizarRankingOsCompras(){
 }
 
 function htmlAcompanhamentoObsolescencia(){
- return `<section class="compras-panel" data-compras-evolucao><header class="compras-panel-header"><div><small>ACOMPANHAMENTO POR CASA</small><h3>Evolução da obsolescência</h3></div><label class="compras-field"><span>Colaborador</span><select data-evolucao-colaborador aria-label="Colaborador para acompanhar obsolescência"></select></label></header><p>O percentual atual aparece mesmo sem bônus. A comparação usa o mês imediatamente anterior; sem esse histórico, a redução fica pendente de comparação.</p><div class="compras-table-wrap" style="max-height:420px;overflow:auto" role="region" aria-label="Evolução da obsolescência por casa" tabindex="0" data-evolucao-tabela></div></section>`;
+ return `<section class="compras-panel" data-compras-evolucao><header class="compras-panel-header"><div><small>ACOMPANHAMENTO POR CASA</small><h3>Evolução da prevenção à obsolescência</h3></div><label class="compras-field"><span>Colaborador</span><select data-evolucao-colaborador aria-label="Colaborador para acompanhar prevenção à obsolescência"></select></label></header><p>O percentual atual aparece mesmo sem bônus. A comparação usa o mês imediatamente anterior; sem esse histórico, a redução fica pendente de comparação.</p><div class="compras-table-wrap" style="max-height:420px;overflow:auto" role="region" aria-label="Evolução da prevenção à obsolescência por casa" tabindex="0" data-evolucao-tabela></div></section>`;
 }
 function renderizarAcompanhamentoObsolescencia(){
  const pessoas=state.responsaveis.filter(p=>p.ativo!==false&&!fatorLideranca(p));
@@ -5507,17 +5516,22 @@ function renderizarPreviaResponsaveisCompras(){
  if(alvo.hidden){alvo.replaceChildren();return;}
  const pessoas=(state.responsaveis.length?state.responsaveis:EQUIPE_COMPRAS).filter(p=>p.ativo!==false&&!fatorLideranca(p));
  if(tipo==='cobertura'){const calculos=pessoas.map(p=>({p,r:calcularApuracaoResponsavel(p,imp.competencia,imp.registros)}));alvo.innerHTML='<h3>Prévia da cobertura · metas por casa</h3><p>R$ 300 por colaborador divididos entre todas as suas casas. A evolução mensal é informativa; o pagamento depende do índice atual dentro da meta da casa (Fiat ≤ 5; Diesel ≤ 4).</p><div class="compras-table-wrap"><table class="compras-table"><thead><tr><th>Colaborador</th><th>Casas na meta</th><th>Bônus de cobertura</th></tr></thead><tbody>'+calculos.map(({p,r})=>`<tr><td>${escapar(p.nome)}</td><td>${r.limites.cobertura.pendente?"Regra pendente":r.detalhesUnidades.filter(c=>c.atingiuCobertura).length+" / "+p.unidades.length}</td><td>${moeda(r.bonusCobertura)}</td></tr>`).join('')+'</tbody></table></div>';return;}
+ if(tipo==='obsolescencia'&&imp.registros.some(r=>r.prevencaoOrigem)){
+ const linhas=imp.registros.map(r=>{const c=calcularPrevencaoCasa(r.prevencaoValorAnterior,r.prevencaoValorAtual);return `<tr><th>${escapar(r.unidade)}</th><td>${escapar(r.responsaveisVinculados||'Sem responsável cadastrado')}</td><td>${c.anterior===null?'Sem mês anterior':moeda(c.anterior)}</td><td>${moeda(c.atual)}</td><td>${c.variacaoValor===null?'—':moeda(c.variacaoValor)}</td><td>${c.reducaoPercentual===null?'Sem base percentual':percentual(c.reducaoPercentual)}</td><td>${escapar(c.status)}</td></tr>`;}).join('');
+ const serie=imp.registros.flatMap(r=>(r.prevencaoSerieMensal||[]).map((m,i,a)=>{const anterior=a.find(x=>x.competencia===competenciaAnterior(m.competencia)),c=calcularPrevencaoCasa(anterior?.valor,m.valor);return `<tr><td>${escapar(r.unidade)}</td><td>${escapar(m.competencia)}</td><td>${moeda(m.valor)}</td><td>${c.reducaoPercentual===null?'—':percentual(c.reducaoPercentual)}</td><td>${escapar(c.status)}</td></tr>`;})).join('');
+ alvo.innerHTML='<h3>Prevenção à Prevenção à Obsolescência · evolução por casa</h3><p>Itens agrupados pelo mês da última compra (H), somando Valor Estoque (N) por Empresa (X). Confira o mês selecionado. Redução % = (valor anterior − atual) ÷ anterior × 100; negativo indica aumento. Este arquivo fornece a comparação entre meses.</p><div class="compras-table-wrap"><table class="compras-table"><thead><tr><th>Casa</th><th>Responsáveis</th><th>Mês anterior</th><th>Mês selecionado</th><th>Variação R$ (atual − anterior)</th><th>Redução %</th><th>Evolução</th></tr></thead><tbody>'+linhas+'</tbody></table></div><details><summary>Conferir histórico mensal de todas as casas</summary><div class="compras-table-wrap"><table class="compras-table"><thead><tr><th>Casa</th><th>Mês da última compra</th><th>Valor Estoque</th><th>Redução %</th><th>Evolução</th></tr></thead><tbody>'+serie+'</tbody></table></div></details>';return;
+ }
  const anteriores=tipo==='obsolescencia'?state.indicadores.filter(r=>r.competencia===competenciaAnterior(imp.competencia)):[];
  const preservados=tipo==='os'?state.indicadores.filter(r=>r.competencia===imp.competencia&&(r.controleOs!=null||r.totalOs!=null)&&escopoOsCompras([r])!==escopoOsCompras(imp.registros)):[];
  const calculos=pessoas.map(p=>({p,r:calcularApuracaoResponsavel(p,imp.competencia,[...anteriores,...preservados,...imp.registros])}));
  const titulos={disponibilidade:'Prévia da disponibilidade A/B',obsolescencia:'Prévia da redução dos obsoletos',os:'Prévia de O.S. por colaborador'};
- const cab=tipo==='disponibilidade'?['Colaborador','Casas encontradas / cadastradas','Curva A','Curva B','Bônus A/B']:tipo==='obsolescencia'?['Colaborador','Casas com comparação','Casas que reduziram','Bônus de obsolescência']:['Colaborador','Filiais informadas','Média aguardando Compras','Bônus de O.S.'];
+ const cab=tipo==='disponibilidade'?['Colaborador','Casas encontradas / cadastradas','Curva A','Curva B','Bônus A/B']:tipo==='obsolescencia'?['Colaborador','Casas com comparação','Casas que reduziram','Bônus de prevenção à obsolescência']:['Colaborador','Filiais informadas','Média aguardando Compras','Bônus de O.S.'];
  alvo.innerHTML=`<h3>${titulos[tipo]}</h3><p>Conferência do arquivo para ${escapar(competenciaBr(imp.competencia))}. Valores previstos, ainda não salvos.${state.responsaveis.length?'':' Base online não carregada: esta prévia usa a base padrão aprovada; confira os vínculos antes de salvar.'}${tipo==='obsolescencia'?' Usa o histórico do mês anterior; sem comparação, não bonifica.':''}${tipo==='os'?' A falta de filiais deixa o bônus pendente.':''}</p><div class="compras-table-wrap"><table class="compras-table"><thead><tr>${cab.map(c=>`<th scope="col">${c}</th>`).join('')}</tr></thead><tbody>${calculos.map(({p,r})=>`<tr><td><strong>${escapar(p.nome)}</strong></td>${tipo==='disponibilidade'?`<td>${r.quantidadeUnidades} / ${p.unidades.length}</td><td>${moeda(r.bonusA)}</td><td>${moeda(r.bonusB)}</td><td><strong>${moeda(r.bonusA+r.bonusB)}</strong></td>`:tipo==='obsolescencia'?`<td>${r.detalhesUnidades.filter(c=>c.obsolescenciaAtual!=null&&c.obsolescenciaAnterior!=null).length} / ${p.unidades.length}</td><td>${r.detalhesUnidades.filter(c=>c.reducaoObsolescencia>0).length}</td><td><strong>${moeda(r.bonusObsolescencia)}</strong></td>`:`<td>${r.osFiliaisInformadas} / ${r.osFiliaisEsperadas}${r.osCompleto?'':' · pendente'}</td><td>${percentual(r.controleOs)}</td><td><strong>${moeda(r.bonusOs)}</strong></td>`}</tr>`).join('')}</tbody></table></div>`;
 }
 
 function atualizarImportacaoVisual(){
  const imp=state.importacao,carregado=!!imp.arquivo,ocupado=!!imp.processando||lendoImagensABC;
- const nomes={auto:'Identificação automática',consolidado:'Arquivo consolidado',disponibilidade:'Disponibilidade A/B',obsolescencia:'Obsolescência',os:'O.S. aguardando Compras',cobertura:'Cobertura de estoque'};
+ const nomes={auto:'Identificação automática',consolidado:'Arquivo consolidado',disponibilidade:'Disponibilidade A/B',obsolescencia:'Prevenção à Obsolescência',os:'O.S. aguardando Compras',cobertura:'Cobertura de estoque'};
  $('[data-cmp-import-review]').hidden=!carregado;
  $('[data-cmp-import-os]').hidden=!(carregado&&imp.registros.some(r=>r.tipoImportacao==='os'));
  $('#comprasImportArquivo').disabled=ocupado;
@@ -5531,7 +5545,7 @@ function atualizarImportacaoVisual(){
  $('[data-cmp-import-contexto]').textContent=`${nomes[imp.tipo]||'Indicador'} · ${competenciaBr(imp.competencia)}${imp.aba?' · Aba '+imp.aba:''}`;
  $('[data-cmp-import-status]').textContent=ocupado?'Salvando no banco…':imp.erros.length?'Corrija os erros para continuar':'Prévia · ainda não salva';
  $('[data-cmp-import-chamada]').textContent=carregado?'Selecionar outro arquivo':'Arraste sua planilha ou clique para selecionar';
- $('[data-cmp-import-confirmacao]').textContent=imp.erros.length?'A importação está bloqueada até corrigir os erros.':`Ao confirmar, ${imp.registros.length} registros serão aplicados a ${competenciaBr(imp.competencia)}. ${imp.tipo==='os'?'Somente as O.S. do grupo '+escopoOsCompras(imp.registros)+' deste mês serão substituídas; outros grupos serão mantidos.':'O mesmo indicador deste mês será substituído.'}`;
+ $('[data-cmp-import-confirmacao]').textContent=imp.erros.length?'A importação está bloqueada até corrigir os erros.':`Ao confirmar, ${imp.registros.length} registros serão aplicados a ${competenciaBr(imp.competencia)}. ${imp.tipo==='os'?'Somente as O.S. do grupo '+escopoOsCompras(imp.registros)+' deste mês serão substituídas; outros grupos serão mantidos.':'O mesmo indicador deste mês será substituído; os demais meses e indicadores serão preservados.'}`;
  $('#btnLimparImportacaoCompras').disabled=ocupado;
  $('#comprasImportCompetencia').disabled=ocupado;
  $('#comprasImportTipo').disabled=ocupado;
@@ -5576,8 +5590,8 @@ function renderizarImportacao() {
       importacao.avisos.length;
 
   const tipo=importacao.registros[0]?.tipoImportacao||importacao.tipo;
-  const campos=tipo==='disponibilidade'?['unidade','responsaveisVinculados','disponibilidadeA','disponibilidadeB']:tipo==='obsolescencia'?['unidade','indiceObsolescencia','valorObsoleto365']:tipo==='cobertura'?['unidade','coberturaAnteriorFonte','coberturaEstoque','origemCobertura']:tipo==='os'?['unidade','totalOs','aguardandoCompras','controleOs']:['unidade','responsaveisVinculados','disponibilidadeA','disponibilidadeB','indiceObsolescencia','controleOs'];
-  const titulos={coberturaAnteriorFonte:'Cobertura mês anterior',coberturaEstoque:'Cobertura mês atual',origemCobertura:'Origem / colunas',unidade:'Casa / filial',responsaveisVinculados:'Colaboradores vinculados',disponibilidadeA:'Curva A',disponibilidadeB:'Curva B',indiceObsolescencia:'Obsoletos > 365 dias',valorObsoleto365:'Valor obsoleto',totalOs:'O.S. abertas',aguardandoCompras:'Aguardando Compras',controleOs:'% aguardando Compras'};
+  const campos=tipo==='disponibilidade'?['unidade','responsaveisVinculados','disponibilidadeA','disponibilidadeB']:tipo==='obsolescencia'?(importacao.registros.some(r=>r.prevencaoOrigem)?['unidade','responsaveisVinculados','prevencaoValorAnterior','prevencaoValorAtual','prevencaoItensAtual']:['unidade','indiceObsolescencia','valorObsoleto365']):tipo==='cobertura'?['unidade','coberturaAnteriorFonte','coberturaEstoque','origemCobertura']:tipo==='os'?['unidade','totalOs','aguardandoCompras','controleOs']:['unidade','responsaveisVinculados','disponibilidadeA','disponibilidadeB','indiceObsolescencia','controleOs'];
+  const titulos={prevencaoValorAnterior:'Valor do mês anterior',prevencaoValorAtual:'Valor do mês selecionado',prevencaoItensAtual:'Itens do mês',coberturaAnteriorFonte:'Cobertura mês anterior',coberturaEstoque:'Cobertura mês atual',origemCobertura:'Origem / colunas',unidade:'Casa / filial',responsaveisVinculados:'Colaboradores vinculados',disponibilidadeA:'Curva A',disponibilidadeB:'Curva B',indiceObsolescencia:'Obsoletos > 365 dias',valorObsoleto365:'Valor obsoleto',totalOs:'O.S. abertas',aguardandoCompras:'Aguardando Compras',controleOs:'% aguardando Compras'};
 
   $("#comprasImportPreview")
     .innerHTML =
@@ -5610,7 +5624,7 @@ function renderizarImportacao() {
                                 "controleOs"
                               ].includes(campo)
                                 ? percentual(item[campo])
-                                : campo==='valorObsoleto365'?moeda(item[campo]):['coberturaEstoque','coberturaAnteriorFonte'].includes(campo)?formatarCobertura(item[campo]):escapar(item[campo])
+                                : ['valorObsoleto365','prevencaoValorAnterior','prevencaoValorAtual'].includes(campo)?(item[campo]==null?'Sem mês anterior':moeda(item[campo])):['coberturaEstoque','coberturaAnteriorFonte'].includes(campo)?formatarCobertura(item[campo]):escapar(item[campo])
                             }
                           </td>
                         `).join("")
@@ -5743,7 +5757,7 @@ function garantirModalApuracao() {
             </label>
 
             <label class="compras-field">
-              <span>Bônus Obsolescência</span>
+              <span>Bônus Prevenção à Obsolescência</span>
               <input
                 type="number"
                 min="0"
@@ -6314,10 +6328,13 @@ function linhaApuracaoExportacao(
         : "NÃO",
     Bonus_B:
       item.bonusB,
-    Obsolescencia_Atual:
-      item.obsolescenciaAtual,
-    Obsolescencia_Anterior:
-      item.obsolescenciaAnterior,
+    Prevencao_Modelo: item.detalhesUnidades.some(c=>c.prevencao)?"Mês da última compra H / Valor Estoque N":"Legado percentual",
+    Prevencao_Valor_Total_Atual: item.detalhesUnidades.some(c=>c.prevencao)?somar(item.detalhesUnidades.map(c=>c.prevencao?.atual||0)):null,
+    Prevencao_Valor_Total_Anterior: item.detalhesUnidades.some(c=>c.prevencao)&&item.detalhesUnidades.every(c=>c.prevencao?.anterior!=null)?somar(item.detalhesUnidades.map(c=>c.prevencao.anterior)):null,
+    Obsolescencia_Atual_Legado_Percentual:
+      item.detalhesUnidades.some(c=>c.prevencao)?null:item.obsolescenciaAtual,
+    Obsolescencia_Anterior_Legado_Percentual:
+      item.detalhesUnidades.some(c=>c.prevencao)?null:item.obsolescenciaAnterior,
     Diferenca_Obsolescencia:
       item.diferencaObsolescencia,
     Reduziu_Obsolescencia:
@@ -6348,6 +6365,7 @@ function linhaApuracaoExportacao(
     Carro_Parado_Filiais: (item.carroParado?.informadas??0)+"/"+(item.carroParado?.esperadas??0),
     Desconto_Carro_Parado: item.descontoCarroParadoAplicado||0,
     Bonus_Antes_Carro_Parado: item.bonusAntesCarroParado??item.bonusTotal,
+    Prevencao_Evolucao_Por_Casa: (item.detalhesUnidades||[]).filter(c=>c.prevencao).map(c=>c.unidade+' | anterior '+c.prevencao.anterior+' | atual '+c.prevencao.atual+' | redução % '+(c.prevencao.reducaoPercentual??'sem base')+' | '+c.prevencao.status).join('; '),
     Bonus_Total:
       item.bonusTotal,
     Status:
@@ -6370,12 +6388,12 @@ function linhaApuracaoExportacao(
       item.detalhesUnidades
         .map(unidade => [
           unidade.unidade,
-          `Obsolescência anterior ${percentual(unidade.obsolescenciaAnterior)}`,
-          `Obsolescência atual ${percentual(unidade.obsolescenciaAtual)}`,
-          `Redução ${percentual(unidade.reducaoObsolescencia)}`,
-          `Parcela obsolescência ${moeda(unidade.parcelaObsolescencia)}`,
+          `Prevenção à Obsolescência anterior ${unidade.prevencao?moeda(unidade.prevencao.anterior):percentual(unidade.obsolescenciaAnterior)}`,
+          `Prevenção à Obsolescência atual ${unidade.prevencao?moeda(unidade.prevencao.atual):percentual(unidade.obsolescenciaAtual)}`,
+          `Redução ${unidade.prevencao?(unidade.prevencao.reducaoPercentual==null?"Sem base percentual":percentual(unidade.prevencao.reducaoPercentual)):percentual(unidade.reducaoObsolescencia)}`,
+          `Parcela prevenção à obsolescência ${moeda(unidade.parcelaObsolescencia)}`,
           `Status ${unidade.statusObsolescencia}`,
-          `Bônus obsolescência ${moeda(unidade.bonusObsolescencia)}`
+          `Bônus prevenção à obsolescência ${moeda(unidade.bonusObsolescencia)}`
         ].join(" | "))
         .join(" ; ")
   };
@@ -6903,7 +6921,7 @@ function exportarApuracaoPdf() {
                 <th>Metas</th>
                 <th>Bônus A</th>
                 <th>Bônus B</th>
-                <th>Bônus Obsolescência</th>
+                <th>Bônus Prevenção à Obsolescência</th>
                 <th>Bônus O.S.</th>
                 <th>Carro Parado / desconto</th>
                 <th>Total</th>
