@@ -1755,7 +1755,10 @@ function calcularPixIndividual(lancamento) {
     );
 
   const pendenciasEquipe=[...(lancamento.consolidacaoEquipe?.pendente?(lancamento.consolidacaoEquipe.pendencias?.length?lancamento.consolidacaoEquipe.pendencias:['Conferir fontes da equipe.']):[])];
-  for(const anterior of estadoPix.lancamentos)if(String(anterior.funcionarioId)===String(lancamento.funcionarioId)&&anterior.competencia===lancamento.competencia&&Number(anterior.semana)<Number(lancamento.semana)&&anterior.consolidacaoEquipe?.pendente)pendenciasEquipe.push('Semana '+anterior.semana+': '+(anterior.consolidacaoEquipe.pendencias||[]).join('; '));
+  const pendenciasEquipeAnteriores=[];
+  for(const anterior of estadoPix.lancamentos)if(String(anterior.funcionarioId)===String(lancamento.funcionarioId)&&anterior.competencia===lancamento.competencia&&Number(anterior.semana)<Number(lancamento.semana)&&anterior.consolidacaoEquipe?.pendente)pendenciasEquipeAnteriores.push('Semana '+anterior.semana+': '+(anterior.consolidacaoEquipe.pendencias||[]).join('; '));
+  // Pendências históricas permanecem auditáveis, sem bloquear a semana atual na regra progressiva.
+  if(!regraDiaria)pendenciasEquipe.push(...pendenciasEquipeAnteriores);
   const equipePendente=pendenciasEquipe.length>0;
   if(equipePendente)dadosCriticosPendentes.push('Equipe incompleta: '+pendenciasEquipe.join('; '));
   const dadosCriticosCompletos =
@@ -1952,6 +1955,7 @@ function calcularPixIndividual(lancamento) {
   if (regraDiaria) {
     observacao = justificativaDiariaPix();
     if (!dadosCriticosCompletos) observacao += ` Dados pendentes: ${dadosCriticosPendentes.join(" • ")}.`;
+    if (pendenciasEquipeAnteriores.length) observacao += ` Auditoria — pendências de semanas anteriores (não bloqueiam esta semana): ${pendenciasEquipeAnteriores.join(" • ")}.`;
   } else if (!dadosCriticosCompletos) {
     observacao =
       `INFORMAÇÃO PENDENTE: ${dadosCriticosPendentes.join(
