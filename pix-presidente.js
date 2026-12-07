@@ -1319,8 +1319,9 @@ function calcularBaseDiariaPix(lancamento, politica) {
   const todosDiasAtingidos = todosDiasInformados && diasAtingidos === quantidadeDias;
   // A gordura/déficit transportada participa do resultado acumulado da semana.
   const realizadoInformado = realizadoSemanalLegadoPix(lancamento);
-  const atingiuAcumulado = metaSemanal > 0 && realizadoInformado >= metaSemanal - 0.000001;
-  const baseIntegralElegivel = todosDiasAtingidos && realizadoSemanal >= metaSemanal - 0.000001;
+  const metaSemanalAjustada = Math.max(0, metaSemanal - saldoInicial);
+  const atingiuAcumulado = metaSemanal > 0 && realizadoInformado >= metaSemanalAjustada - 0.000001;
+  const baseIntegralElegivel = todosDiasAtingidos && realizadoSemanal >= metaSemanalAjustada - 0.000001;
   const baseIntegral = pixNumero(politica?.bonusBase);
   // Sem atingir o acumulado semanal, nenhum dia gera bônus-base.
   // 100% exige todos os dias; 70% do bônus-base quando a meta semanal é atingida com falhas diárias (penalidade de 30%).
@@ -1328,7 +1329,7 @@ function calcularBaseDiariaPix(lancamento, politica) {
     : baseIntegralElegivel ? baseIntegral
     : baseIntegral * 0.7;
   return {
-    dias: avaliados, quantidadeDias, metaDiaria, valorDiario, realizadoSemanal: realizadoInformado, saldoInicial,
+    dias: avaliados, quantidadeDias, metaDiaria, valorDiario, realizadoSemanal: realizadoInformado, saldoInicial, metaSemanalAjustada,
     diasAtingidos, todosDiasInformados, todosDiasAtingidos: baseIntegralElegivel, atingiuAcumulado,
     gorduraFinal: ultimo?.gorduraAposDia || 0,
     deficitFinal: ultimo?.deficitAposDia || 0,
@@ -1928,9 +1929,9 @@ function calcularPixIndividual(lancamento) {
     if (apuracaoDiaria.todosDiasAtingidos) {
       partes.push("Todos os dias selecionados atingidos: 100% do bônus-base semanal");
     } else if (apuracaoDiaria.atingiuAcumulado) {
-      partes.push("Meta semanal atingida, mas nem todos os dias cumpridos ou comprovados: bônus-base de 70% (penalidade de 30%)");
+      partes.push("Meta semanal ajustada atingida, mas nem todos os dias cumpridos ou comprovados: bônus-base de 70% (penalidade de 30%)");
     } else {
-      partes.push("Meta semanal não atingida: bônus-base e bônus de ticket/margem R$ 0,00, mesmo com dias individuais cumpridos");
+      partes.push(`Meta semanal ajustada não atingida (${pixMoeda(apuracaoDiaria.realizadoSemanal)} de ${pixMoeda(apuracaoDiaria.metaSemanalAjustada)}): bônus-base e bônus de ticket/margem R$ 0,00, mesmo com dias individuais cumpridos`);
     }
     if (diasPendentesPix > 0) partes.push(`${diasPendentesPix} dia(s) ainda sem lançamento`);
     if (apuracaoDiaria.deficitFinal > 0) partes.push(`déficit acumulado: ${pixMoeda(apuracaoDiaria.deficitFinal)}`);
@@ -3509,7 +3510,7 @@ function renderPoliticasPix() {
     </div>
     ${novaRegra ? `<section class="pix-policy-general">
       <h3>📋 REGRAS GERAIS — PIX DO PRESIDENTE</h3><div>
-        <span><b>Meta semanal e faixas:</b> abaixo de 100% da meta semanal, base e ticket/margem são R$ 0. Ao atingir a semana, aplica-se a maior faixa do cargo, sem somar faixas anteriores.</span>
+        <span><b>Meta semanal e faixas:</b> abaixo de 100% da meta semanal ajustada pelo saldo anterior, base e ticket/margem são R$ 0. Ao atingir a semana, aplica-se a maior faixa do cargo, sem somar faixas anteriores.</span>
         <span><b>Base diária:</b> meta semanal dividida pelos dias selecionados. Semana e todos os dias atingidos: base integral; semana atingida e algum dia não cumprido: 70% da base (redução de 30%).</span>
         <span><b>Calendário:</b> gordura ou déficit segue para os próximos dias e semanas da mesma competência. Datas não se repetem para o colaborador; domingos não podem ser selecionados.</span>
         <span><b>O.S. na semana 4:</b> somente Consultor Técnico informa o percentual. Acima de 28%, desconto de 50% sobre o subtotal da semana, incluindo o NPS liberado.</span>
