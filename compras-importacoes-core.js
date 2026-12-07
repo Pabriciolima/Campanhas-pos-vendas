@@ -12,7 +12,8 @@ export function planejarExclusaoImportacao(importacao,indicadores,normalizar=v=>
   const atuais=indicadores.map(r=>alteracoes.has(r.id)?alteracoes.get(r.id).restante:r).filter(Boolean);
   for(const op of prepararSubstituicaoMetrica(atuais,importacao.competencia,metrica,r=>{
    if(casas.size&&!casas.has(normalizar(r.unidade)))return false;
-   if(r.arquivoOrigem&&importacao.arquivo&&r.arquivoOrigem!==importacao.arquivo)return false;
+   const origens=new Set([importacao.arquivo,...(importacao.arquivos||[]).map(a=>a.nome)]);
+   if(r.arquivoOrigem&&importacao.arquivo&&!origens.has(r.arquivoOrigem)&&!(r.fontesOs?.length&&r.fontesOs.every(f=>origens.has(f.arquivo))))return false;
    if(metrica==='os'&&importacao.escopoOs&&importacao.escopoOs!=='misto'&&r.escopoOs&&r.escopoOs!==importacao.escopoOs)return false;
    return true;
   }))alteracoes.set(op.id,op);

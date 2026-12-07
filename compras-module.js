@@ -1,4 +1,5 @@
-import {limitarPrevencao,planejarExclusaoImportacao} from './compras-importacoes-core.js?v=20261207-crud7';
+import {montarLoteOs,historicosLoteOs} from './compras-os-lote.js?v=20261207-os8';
+import {limitarPrevencao,planejarExclusaoImportacao} from './compras-importacoes-core.js?v=20261207-os8';
 import {renderizarBiCompras} from './compras-bi.js?v=20261207-bi6';
 import {ehHistoricoPrevencao,lerHistoricoPrevencao,calcularPrevencaoCasa} from './compras-prevencao-core.js?v=20261207-prevencao5';
 import {avaliarCarroParado,aplicarCarroParado,casaDieselCarro} from './compras-carro-parado.js?v=20261207-rateio4';
@@ -665,20 +666,26 @@ async function salvarIndicadoresEmLote(registros,historicoImportacao) {
   const cp=historicoImportacao.competencia,tipo=registros[0]?.tipoImportacao||historicoImportacao.tipo||'consolidado';
   const existentes=await lerColecao(COLECOES.indicadores);
   const escopo=tipo==='os'?escopoOsCompras(registros):'';
-  const batch=writeBatch(bancoCompras);
-  for(const {id,restante} of prepararSubstituicaoMetrica(existentes,cp,tipo,r=>tipo!=='os'||escopo==='misto'||escopoOsCompras([r])===escopo)){
+  const chaveOs=r=>normalizar(casaEquipeCompras(r)?.unidade||r.unidade);
+  const casasOs=new Set(registros.map(chaveOs));
+  const batch=writeBatch(bancoCompras),preservados=new Map();
+  for(const {id,restante} of prepararSubstituicaoMetrica(existentes,cp,tipo,r=>tipo!=='os'||casasOs.has(chaveOs(r)))){
     batch.delete(doc(bancoCompras,COLECOES.indicadores,id));
-    if(restante)batch.set(doc(bancoCompras,COLECOES.indicadores,id),restante);
+    if(restante){preservados.set(id,restante);batch.set(doc(bancoCompras,COLECOES.indicadores,id),restante);}
   }
   registros.forEach(r=>{
     const unidade=casaEquipeCompras(r)?.unidade||r.unidade;
     const id=chaveIndicador(r.competencia,unidade)+'__'+slug(tipo);
-    batch.set(doc(bancoCompras,COLECOES.indicadores,id),{...r,atualizadoEm:serverTimestamp()});
+    batch.set(doc(bancoCompras,COLECOES.indicadores,id),{...(preservados.get(id)||{}),...r,atualizadoEm:serverTimestamp()});
   });
   const id=[cp,slug(tipo),...(tipo==='os'?[escopo]:[])].join('__');
-  if(tipo==='os')for(const anterior of state.importacoes.filter(x=>x.competencia===cp&&(x.tipoEfetivo||x.tipo)==='os'&&x.id!==id&&Array.isArray(x.registros)&&escopoOsCompras(x.registros)===escopo))batch.delete(doc(bancoCompras,COLECOES.importacoes,anterior.id));
-  batch.set(doc(bancoCompras,COLECOES.importacoes,id),{id,...historicoImportacao,tipoEfetivo:tipo,...(tipo==='os'?{escopoOs:escopo}:{}),registros:registros.map(r=>{const c={...r};delete c.atualizadoEm;delete c.criadoEm;return c;}),substituiImportacaoAnterior:true,atualizadoEm:serverTimestamp()});
-  state.ajustes.filter(r=>tipo!=='carro_parado'&&r.competencia===cp&&(tipo!=='os'||escopo==='misto'||(state.responsaveis.find(p=>p.id===r.responsavelId)?.unidades||[]).some(unidade=>escopoOsCompras([{unidade}])===escopo))).forEach(r=>batch.delete(doc(bancoCompras,COLECOES.ajustes,r.id||chaveAjusteApuracao(r.competencia,r.responsavelId))));
+  if(tipo==='os'){
+   const registrosLimpos=registros.map(r=>{const c={...r};delete c.atualizadoEm;delete c.criadoEm;return c;});
+   const historicos=historicosLoteOs(state.importacoes,registrosLimpos,cp,chaveOs);
+   for(const anterior of historicos.excluir)batch.delete(doc(bancoCompras,COLECOES.importacoes,anterior));
+   for(const h of historicos.historicos)batch.set(doc(bancoCompras,COLECOES.importacoes,h.id),{...h,atualizadoEm:serverTimestamp()});
+  }else batch.set(doc(bancoCompras,COLECOES.importacoes,id),{id,...historicoImportacao,tipoEfetivo:tipo,registros:registros.map(r=>{const c={...r};delete c.atualizadoEm;delete c.criadoEm;return c;}),substituiImportacaoAnterior:true,atualizadoEm:serverTimestamp()});
+  state.ajustes.filter(r=>tipo!=='carro_parado'&&r.competencia===cp&&(tipo!=='os'||(state.responsaveis.find(p=>p.id===r.responsavelId)?.unidades||[]).some(unidade=>casasOs.has(chaveOs({unidade}))))).forEach(r=>batch.delete(doc(bancoCompras,COLECOES.ajustes,r.id||chaveAjusteApuracao(r.competencia,r.responsavelId))));
   await comTimeout(batch.commit(),TIMEOUT_BANCO,'O Supabase não confirmou a importação. Nenhum dado foi substituído.');
 }
 
@@ -2581,12 +2588,12 @@ function processarObsolescencia365() {
 function processarOsDetalhadas(){
  const imp=state.importacao;
  try{
-  const resultado=analisarOsCompras(imp.rows);
+  const resultado=imp.planilhasOs?.length?montarLoteOs(imp.planilhasOs):analisarOsCompras(imp.rows);
   const escopo=escopoOsCompras(resultado.registros);
-  imp.registros=resultado.registros.map(r=>({...r,competencia:imp.competencia,nucleo:r.unidade,aplicacaoGlobal:false,tipoImportacao:'os',arquivoOrigem:imp.arquivo?.name||'',abaOrigem:imp.aba,colunaFilialOrigem:'A',colunaMotivoOrigem:'J',modeloImportacao:'OS_DETALHADAS_POR_FILIAL',escopoOs:escopo,responsaveisVinculados:state.responsaveis.filter(p=>p.ativo!==false&&unidadeCorresponde(p,r)).map(p=>p.nome).join(', ')}));
+  imp.registros=resultado.registros.map(r=>({...r,competencia:imp.competencia,nucleo:r.unidade,aplicacaoGlobal:false,tipoImportacao:'os',arquivoOrigem:r.arquivoOrigem||imp.arquivo?.name||'',abaOrigem:r.abaOrigem||imp.aba,colunaFilialOrigem:'A',colunaMotivoOrigem:'J',modeloImportacao:'OS_DETALHADAS_POR_FILIAL',escopoOs:r.escopoOs||escopo,responsaveisVinculados:state.responsaveis.filter(p=>p.ativo!==false&&unidadeCorresponde(p,r)).map(p=>p.nome).join(', ')}));
   imp.avisos.push(`${resultado.totalOs} O.S. em ${imp.registros.length} filiais. ${resultado.aguardandoCompras} aguardando Compras. Percentual da filial = O.S. aguardando Compras / total de O.S. abertas da filial. Bônus conforme cargo e competência pela média simples de todas as filiais cadastradas do colaborador, até 10%.`);
-  imp.avisos.push('Escopo: '+escopo+'. A importação substitui somente O.S. deste grupo; os outros grupos e indicadores são preservados.');
-  for(const p of state.responsaveis.filter(p=>p.ativo!==false&&!fatorLideranca(p))){const casas=p.unidades||[];const doGrupo=casas.filter(unidade=>escopoOsCompras([{unidade}])===escopo);const faltam=doGrupo.filter(unidade=>!imp.registros.some(r=>casaEquipeCompras(r)?.unidade===casaEquipeCompras({unidade})?.unidade));if(faltam.length)imp.avisos.push(p.nome+': casas sem informação neste arquivo: '+faltam.join(', ')+'. Não serão consideradas como 0%.');}
+  imp.avisos.push('Escopo: '+escopo+'. Somente as casas presentes neste conjunto terão suas O.S. substituídas; as demais casas e indicadores serão preservados.');
+  for(const p of state.responsaveis.filter(p=>p.ativo!==false&&!fatorLideranca(p))){const casas=p.unidades||[];const doGrupo=casas.filter(unidade=>escopo==='misto'||escopoOsCompras([{unidade}])===escopo);const faltam=doGrupo.filter(unidade=>!imp.registros.some(r=>casaEquipeCompras(r)?.unidade===casaEquipeCompras({unidade})?.unidade));if(faltam.length)imp.avisos.push(p.nome+': casas sem informação neste arquivo: '+faltam.join(', ')+'. Não serão consideradas como 0%.');}
   if(resultado.duplicadas)imp.avisos.push(`${resultado.duplicadas} linha(s) duplicada(s) da mesma O.S. e filial foram contadas uma única vez.`);
   for(const r of imp.registros)if(!r.responsaveisVinculados)imp.avisos.push('Sem responsável vinculado: '+r.unidade+'.');
  }catch(e){imp.erros.push(e.message);}
@@ -2893,9 +2900,11 @@ function conferirImagensABC() {
 }
 
 async function selecionarArquivosCompras(files) {
-  if(lendoImagensABC)return;
+  if(lendoImagensABC||state.importacao.lendoPlanilhas||state.importacao.processando)return;
+  files=Array.from(files);
   const imagens=files.filter(f=>/^image\//.test(f.type));
-  if(!imagens.length){if(files.length!==1)throw Error('Selecione uma planilha ou vários prints ABC.');imagensABC=[];arquivosABC=[];return lerArquivoImportacao(files[0]);}
+  if(!imagens.length){imagensABC=[];arquivosABC=[];return selecionarPlanilhasOsCompras(files);}
+  if(state.importacao.planilhasOs?.length)throw Error('Descarte o conjunto de O.S. antes de importar prints de outro indicador.');
   if(imagens.length!==files.length)throw Error('Selecione apenas prints para compor o ABC. Importe planilhas separadamente.');
   if(arquivosABC.length+files.length>8)throw Error('O conjunto aceita até 8 prints. Use Limpar para começar outro conjunto.');
   lendoImagensABC=true;
@@ -2910,6 +2919,31 @@ async function selecionarArquivosCompras(files) {
     const pendencias=imagensABC.reduce((n,r)=>n+r.valores.slice(0,2).filter(v=>v===null).length+(!r.unidade?1:0),0);
     status.textContent=arquivosABC.length+' print(s) · '+imagensABC.length+' linhas lidas · '+(pendencias?pendencias+' campo(s) para conferir.':'Todos os campos reconhecidos.')+' Você pode adicionar outros prints antes de confirmar.';
   }finally{lendoImagensABC=false;input.disabled=false;input.value='';renderizarImportacao();}
+}
+
+async function selecionarPlanilhasOsCompras(files){
+ if(!files.length)return;
+ if(!window.XLSX)throw Error('A biblioteca XLSX não foi carregada.');
+ if(files.length>8)throw Error('Selecione até 8 planilhas de O.S. por conjunto.');
+ const imp=state.importacao;imp.lendoPlanilhas=true;renderizarImportacao();
+ try{
+  const novas=[];
+  for(const arquivo of files){
+   if(!/\.(xlsx|xls|csv)$/i.test(arquivo.name))throw Error('Use planilhas XLSX, XLS ou CSV.');
+   const wb=XLSX.read(await arquivo.arrayBuffer(),{type:'array',cellDates:true});
+   let planilha;
+   for(const aba of wb.SheetNames){const matriz=XLSX.utils.sheet_to_json(wb.Sheets[aba],{header:1,defval:'',raw:true});if(detectarFormatoEspecial(matriz)==='os_detalhadas'){planilha={nome:arquivo.name,aba,matriz,arquivo};break;}}
+   if(!planilha){if(files.length===1&&!imp.planilhasOs?.length){imp.planilhasOs=[];return await lerArquivoImportacao(arquivo);}throw Error(arquivo.name+': não é uma planilha detalhada de O.S. Selecione somente os relatórios de Fiat e Diesel.');}
+   novas.push(planilha);
+  }
+  const mapa=new Map((imp.planilhasOs||[]).map(p=>[p.nome,p]));for(const p of novas)mapa.set(p.nome,p);
+  const conjunto=[...mapa.values()];if(conjunto.length>8)throw Error('O conjunto aceita até 8 planilhas. Descarte a seleção para começar outro conjunto.');
+  montarLoteOs(conjunto); // valida todo o conjunto antes de trocar a prévia
+  imp.planilhasOs=conjunto;imp.arquivo={name:conjunto.map(p=>p.nome).join(' + ')};imp.workbook=null;
+  imp.aba=conjunto.map(p=>p.aba).join(' + ');imp.formatoEspecial='os_detalhadas';imp.tipo='os';
+  $('#comprasImportTipo').value='os';$('#comprasImportAba').innerHTML='<option>Conjunto de '+conjunto.length+' planilha(s) de O.S.</option>';
+  processarImportacao();$('#comprasLeituraStatus').textContent=conjunto.length+' planilha(s) lida(s): '+conjunto.map(p=>p.nome).join(' + ')+'. Confira as casas antes de salvar. Você pode adicionar a planilha da outra rede.';
+ }finally{imp.lendoPlanilhas=false;$('#comprasImportArquivo').value='';renderizarImportacao();}
 }
 
 async function lerArquivoImportacao(
@@ -3117,7 +3151,7 @@ async function confirmarImportacao() {
     state.importacao;
 
   if (
-    importacao.processando || state.carroParadoSalvando ||
+    importacao.processando || importacao.lendoPlanilhas || state.carroParadoSalvando ||
     importacao.erros.length ||
     !importacao.registros.length
   ) {
@@ -3185,6 +3219,7 @@ function limparImportacao() {
 
   delete importacao.competenciaImagens;
   imagensABC=[];arquivosABC=[];
+  importacao.planilhasOs=[];
   $("#comprasLeituraStatus").textContent="";
   importacao.arquivo = null;
   importacao.workbook = null;
@@ -3994,8 +4029,8 @@ function htmlPaginas() {
         <header class="cmp-import-section-head"><div><span class="cmp-import-step">02</span><h2>Envie o arquivo</h2></div><button type="button" id="btnVerApuracaoCompras" class="compras-btn compras-btn-light">Ver apuração</button></header>
         <label class="compras-import-drop cmp-import-drop" role="button" tabindex="0" aria-label="Selecionar arquivo dos indicadores" aria-describedby="cmpImportFormatos">
           <svg class="cmp-upload-icon" width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 16V3m-4 4 4-4 4 4M4 14v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/></svg>
-          <strong data-cmp-import-chamada>Arraste sua planilha ou clique para selecionar</strong>
-          <small id="cmpImportFormatos">XLSX, XLS ou CSV. Para disponibilidade A/B, selecione até 8 prints PNG, JPG ou WebP por conjunto.</small>
+          <strong data-cmp-import-chamada>Arraste suas planilhas ou clique para selecionar</strong>
+          <small id="cmpImportFormatos">XLSX, XLS ou CSV. O.S.: selecione Fiat e Diesel juntas ou adicione uma após a outra. Para disponibilidade A/B, selecione até 8 prints PNG, JPG ou WebP por conjunto.</small>
           <span class="cmp-import-file-action">Selecionar arquivo</span>
           <input type="file" id="comprasImportArquivo" accept=".xlsx,.xls,.csv,.png,.jpg,.jpeg,.webp" multiple hidden>
         </label>
@@ -5092,7 +5127,7 @@ function renderizarEvidenciasCompras() {
 }
 
 async function excluirImportacaoCompras(id,botao){
- if(state.excluindoImportacao||state.importacao.processando||state.carroParadoSalvando)return;
+ if(state.excluindoImportacao||state.importacao.processando||state.importacao.lendoPlanilhas||state.carroParadoSalvando)return;
  const item=state.importacoes.find(i=>i.id===id);if(!item)return;
  const confirmou=await confirmarPremium({titulo:"Excluir importação?",mensagem:`${item.arquivo||"Arquivo importado"} · ${competenciaBr(item.competencia)} · ${item.tipoEfetivo||item.tipo}`,destaque:"O arquivo e suas medições serão removidos. A apuração será recalculada; outros indicadores e meses serão preservados. Para recuperar, será necessário importar o arquivo novamente.",textoConfirmar:"Excluir importação",textoCancelar:"Manter arquivo",tipo:"danger"});
  if(!confirmou||state.excluindoImportacao)return;
@@ -5470,7 +5505,7 @@ function renderizarPreviaResponsaveisCompras(){
 }
 
 function atualizarImportacaoVisual(){
- const imp=state.importacao,carregado=!!imp.arquivo,ocupado=!!imp.processando||lendoImagensABC;
+ const imp=state.importacao,carregado=!!imp.arquivo,ocupado=!!imp.processando||!!imp.lendoPlanilhas||lendoImagensABC;
  const nomes={auto:'Identificação automática',consolidado:'Arquivo consolidado',disponibilidade:'Disponibilidade A/B',obsolescencia:'Prevenção à Obsolescência',os:'O.S. aguardando Compras',cobertura:'Cobertura de estoque'};
  $('[data-cmp-import-review]').hidden=!carregado;
  $('[data-cmp-import-os]').hidden=!(carregado&&imp.registros.some(r=>r.tipoImportacao==='os'));
@@ -5483,9 +5518,9 @@ function atualizarImportacaoVisual(){
  });
  $('[data-cmp-import-deteccao]').textContent=carregado?`${nomes[imp.tipo]||'Indicador'} reconhecido. Para trocar de indicador, descarte a seleção atual.`:imp.tipo==='auto'?'Identificação automática ativada: escolha um indicador ou envie o arquivo diretamente.':`${nomes[imp.tipo]} selecionado. A estrutura do arquivo também será conferida.`;
  $('[data-cmp-import-contexto]').textContent=`${nomes[imp.tipo]||'Indicador'} · ${competenciaBr(imp.competencia)}${imp.aba?' · Aba '+imp.aba:''}`;
- $('[data-cmp-import-status]').textContent=ocupado?'Salvando no banco…':imp.erros.length?'Corrija os erros para continuar':'Prévia · ainda não salva';
- $('[data-cmp-import-chamada]').textContent=carregado?'Selecionar outro arquivo':'Arraste sua planilha ou clique para selecionar';
- $('[data-cmp-import-confirmacao]').textContent=imp.erros.length?'A importação está bloqueada até corrigir os erros.':`Ao confirmar, ${imp.registros.length} registros serão aplicados a ${competenciaBr(imp.competencia)}. ${imp.tipo==='os'?'Somente as O.S. do grupo '+escopoOsCompras(imp.registros)+' deste mês serão substituídas; outros grupos serão mantidos.':'O mesmo indicador deste mês será substituído; os demais meses e indicadores serão preservados.'}`;
+ $('[data-cmp-import-status]').textContent=imp.lendoPlanilhas?'Lendo planilhas de O.S.…':ocupado?'Salvando no banco…':imp.erros.length?'Corrija os erros para continuar':'Prévia · ainda não salva';
+ $('[data-cmp-import-chamada]').textContent=imp.planilhasOs?.length?'Adicionar planilhas de O.S. ao conjunto':carregado?'Selecionar outro arquivo':'Arraste suas planilhas ou clique para selecionar';
+ $('[data-cmp-import-confirmacao]').textContent=imp.erros.length?'A importação está bloqueada até corrigir os erros.':`Ao confirmar, ${imp.registros.length} registros serão aplicados a ${competenciaBr(imp.competencia)}. ${imp.tipo==='os'?'Somente as casas presentes nas planilhas serão atualizadas; outras casas, redes e indicadores serão mantidos.':'O mesmo indicador deste mês será substituído; os demais meses e indicadores serão preservados.'}`;
  $('#btnLimparImportacaoCompras').disabled=ocupado;
  $('#comprasImportCompetencia').disabled=ocupado;
  $('#comprasImportTipo').disabled=ocupado;
@@ -5530,8 +5565,8 @@ function renderizarImportacao() {
       importacao.avisos.length;
 
   const tipo=importacao.registros[0]?.tipoImportacao||importacao.tipo;
-  const campos=tipo==='disponibilidade'?['unidade','responsaveisVinculados','disponibilidadeA','disponibilidadeB']:tipo==='obsolescencia'?(importacao.registros.some(r=>r.prevencaoOrigem)?['unidade','responsaveisVinculados','prevencaoValorAnterior','prevencaoValorAtual','prevencaoItensAtual']:['unidade','indiceObsolescencia','valorObsoleto365']):tipo==='cobertura'?['unidade','coberturaAnteriorFonte','coberturaEstoque','origemCobertura']:tipo==='os'?['unidade','totalOs','aguardandoCompras','controleOs']:['unidade','responsaveisVinculados','disponibilidadeA','disponibilidadeB','indiceObsolescencia','controleOs'];
-  const titulos={prevencaoValorAnterior:'Valor do mês anterior',prevencaoValorAtual:'Valor do mês selecionado',prevencaoItensAtual:'Itens do mês',coberturaAnteriorFonte:'Cobertura mês anterior',coberturaEstoque:'Cobertura mês atual',origemCobertura:'Origem / colunas',unidade:'Casa / filial',responsaveisVinculados:'Colaboradores vinculados',disponibilidadeA:'Curva A',disponibilidadeB:'Curva B',indiceObsolescencia:'Obsoletos > 365 dias',valorObsoleto365:'Valor obsoleto',totalOs:'O.S. abertas',aguardandoCompras:'Aguardando Compras',controleOs:'% aguardando Compras'};
+  const campos=tipo==='disponibilidade'?['unidade','responsaveisVinculados','disponibilidadeA','disponibilidadeB']:tipo==='obsolescencia'?(importacao.registros.some(r=>r.prevencaoOrigem)?['unidade','responsaveisVinculados','prevencaoValorAnterior','prevencaoValorAtual','prevencaoItensAtual']:['unidade','indiceObsolescencia','valorObsoleto365']):tipo==='cobertura'?['unidade','coberturaAnteriorFonte','coberturaEstoque','origemCobertura']:tipo==='os'?['unidade','arquivoOrigem','totalOs','aguardandoCompras','controleOs']:['unidade','responsaveisVinculados','disponibilidadeA','disponibilidadeB','indiceObsolescencia','controleOs'];
+  const titulos={arquivoOrigem:'Arquivo de origem',prevencaoValorAnterior:'Valor do mês anterior',prevencaoValorAtual:'Valor do mês selecionado',prevencaoItensAtual:'Itens do mês',coberturaAnteriorFonte:'Cobertura mês anterior',coberturaEstoque:'Cobertura mês atual',origemCobertura:'Origem / colunas',unidade:'Casa / filial',responsaveisVinculados:'Colaboradores vinculados',disponibilidadeA:'Curva A',disponibilidadeB:'Curva B',indiceObsolescencia:'Obsoletos > 365 dias',valorObsoleto365:'Valor obsoleto',totalOs:'O.S. abertas',aguardandoCompras:'Aguardando Compras',controleOs:'% aguardando Compras'};
 
   $("#comprasImportPreview")
     .innerHTML =
@@ -5592,7 +5627,7 @@ function renderizarImportacao() {
     $("#btnConfirmarImportacaoCompras");
 
   confirmar.disabled =
-    lendoImagensABC || importacao.processando ||
+    lendoImagensABC || importacao.lendoPlanilhas || importacao.processando ||
     importacao.erros.length > 0 ||
     importacao.registros.length === 0;
 
