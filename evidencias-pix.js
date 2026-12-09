@@ -2904,6 +2904,13 @@ async function gerarPdfPixIndependente() {
     didParseCell:
       dados => {
         destaqueGordura.didParseCell(dados);
+        if (dados.section === "body" && dados.column.index === 11) {
+          const valor = Number(resultados[dados.row.index]?.total);
+          if (Number.isFinite(valor) && valor > 0) {
+            dados.cell.styles.textColor = [8, 115, 68];
+            dados.cell.styles.fontStyle = "bold";
+          }
+        }
         if (
           dados.section === "body" &&
           dados.column.index === 12
