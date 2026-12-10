@@ -1,4 +1,4 @@
-import {instalarNpsManualPix} from './pix-nps-manual-ui.js?v=20261210-nps-auto';
+import {instalarNpsManualPix} from './pix-nps-manual-ui.js?v=20261210-nps-unico';
 import {escolherNpsIndependentePix} from './pix-importacao-nps-independente.js?v=20261204-npssolo27';
 import {explicarErroImportacaoPix,renderizarErroImportacaoPix} from './pix-importacao-erros.js?v=20261204-erro24';
 import {criarLoadingImportacaoPix} from './pix-importacao-loading.js?v=20261204-loading22';
@@ -108,7 +108,7 @@ function atualizarAcoes(){
  $('#pin-pendencias').querySelectorAll('select').forEach(b=>b.disabled=ocupado||salvo);
  $('#pin-removidos').querySelectorAll('button').forEach(b=>b.disabled=ocupado||salvo);
 }
-async function abrir(){if(salvo)limpar();consultaNpsChave='';void atualizarAvisoNpsSemanaPix();const panel=$('#pixImportacaoNova');panel.hidden=false;$('#pin-arquivos').focus();panel.scrollIntoView({behavior:'smooth',block:'start'});if(!$('#pin-nps-competencia').value)$('#pin-nps-competencia').value=$('#competenciaGlobal')?.value?.slice(0,7)||new Date().toISOString().slice(0,7);ocupado=true;fase='conferencia';atualizarAcoes();try{await carregarBaseNpsPix();await npsManualPix?.abrir(base);}catch(e){status(e,true);}finally{ocupado=false;fase='';atualizarAcoes();}}
+async function abrir(){npsManualPix?.fallback(false);if(salvo)limpar();consultaNpsChave='';void atualizarAvisoNpsSemanaPix();const panel=$('#pixImportacaoNova');panel.hidden=false;$('#pin-arquivos').focus();panel.scrollIntoView({behavior:'smooth',block:'start'});if(!$('#pin-nps-competencia').value)$('#pin-nps-competencia').value=$('#competenciaGlobal')?.value?.slice(0,7)||new Date().toISOString().slice(0,7);ocupado=true;fase='conferencia';atualizarAcoes();try{await carregarBaseNpsPix();await npsManualPix?.abrir(base);}catch(e){status(e,true);}finally{ocupado=false;fase='';atualizarAcoes();}}
 function limpar(){
  npsManualPix?.fallback(false);geracao++;valoresOsImportacaoPix={};consultaNpsToken++;consultaNpsChave='';const aviso=$('#pin-nps-salvo');if(aviso){aviso.hidden=true;aviso.replaceChildren();}painelMiniaturas?.limpar();arquivosImportacao=[];documentos=[];resultado=null;vinculos={};excluidos=new Set();salvo=false;
  npsDocs.forEach(d=>{if(d.preview)URL.revokeObjectURL(d.preview);});npsDocs=[];npsLinks={};npsLidos=[];$('#pin-nps-filial').value='';$('#pin-nps-arquivos').value='';$('#pin-nps-geral-arquivos').value='';$('#pin-nps-conferido').checked=false;$('#pin-nps-previa').replaceChildren();$('#pin-nps-status').textContent='Envie o NPS da semana escolhida, mesmo que o print tenha sido emitido no mês seguinte.';
