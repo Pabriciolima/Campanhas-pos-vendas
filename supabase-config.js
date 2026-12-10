@@ -36,6 +36,14 @@ function criarSupabaseCompartilhado() {
     SUPABASE_URL,
     SUPABASE_ANON_KEY,
     {
+      global: {fetch: (input,init={}) => {
+        const url=new URL(typeof input==="string"?input:input.url||String(input));
+        const method=String(init.method||input.method||"GET").toUpperCase();
+        const tabela=url.pathname.split("/").pop();
+        const protegido=(url.pathname.includes("/rest/v1/")&&/^(pix_|produtivos_|oficina_|crm_|funilaria_|funcionarios$|lancamentos$)/i.test(tabela))||(url.pathname.includes("/storage/v1/object/")&&!url.pathname.includes("/sign/"));
+        if(protegido&&!["GET","HEAD","OPTIONS"].includes(method)&&globalThis.bloqueioLancamentos?.podeAlterar()!==true)return Promise.reject(Error("Lançamentos bloqueados ou aguardando sincronização. Libere antes de alterar."));
+        return fetch(input,init);
+      }},
       auth: {
         /*
          * O Hub de Campanhas não usa login do Supabase Auth.
