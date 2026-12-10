@@ -54,7 +54,7 @@ import {
 
   const MODULOS = {
     produtivos: "#lancamentos",
-    pix: "#pix-lancamentos"
+    pix: "#pix-lancamentos", crm: "#crm-lancamentos", garantia: "#garantia-lancamentos", compras: "#compras-importacao", funilaria: "#funilaria-lancamentos"
   };
 
   const $ = (seletor, raiz = document) => raiz.querySelector(seletor);
@@ -785,9 +785,10 @@ import {
   function botaoEhAcaoLancamento(botao) {
     if (!botao) return false;
 
-    const texto = normalizar(botao.textContent);
-
-    return (
+    const texto = normalizar([botao.textContent,botao.title,botao.getAttribute("aria-label")].join(" "));
+    if(botao.closest(".launch-lock-control,.lock-password-dialog,.lock-schedule-dialog,.mc-access"))return false;
+    if(/^(IMPRIMIR|EXPORTAR|BAIXAR|VER |VISUALIZAR|FECHAR|CANCELAR|VOLTAR|FILTRAR)/.test(texto)&&!/RESTAURAR/.test(texto))return false;
+    return (\n      /\b(EDITAR|EXCLUIR|REMOVER|APAGAR|DELETAR|SALVAR|IMPORTAR|DESVINCULAR|VINCULAR|INATIVAR|REATIVAR|REPROCESSAR|RESTAURAR|CADASTRAR|NOVO|NOVA|CONFIRMAR|APLICAR|VALIDAR|GRAVAR)\b/.test(texto) ||
       texto.includes("NOVO LANCAMENTO") ||
       texto.includes("IMPORTAR RELATORIO") ||
       texto.includes("CONFIRMAR IMPORTACAO") ||
@@ -804,24 +805,25 @@ import {
   function dentroDeLancamentos(elemento) {
     return Boolean(
       elemento.closest(
-        "#lancamentos, #pix-lancamentos, #modalLancamento, #modalPixPresidente, #modalLancamentoPix, #irsModal, .launch-modal, .pix-dialog"
+        ".view, .pix-subview, [data-compras-view], [id^=crm-], [id^=funilaria-], dialog, .launch-modal, .pix-dialog"
       )
     );
   }
 
+  function estaBloqueado(){return estado.carregando||estado.salvando||calcularEstadoEfetivo().bloqueado;}
   function aplicarBloqueioBotoes() {
     $$(
-      "#lancamentos button, #pix-lancamentos button, #modalLancamento button, #modalPixPresidente button, #modalLancamentoPix button, #irsModal button"
+      "button, a[role=button]"
     ).forEach(botao => {
       if (botao.closest(".launch-lock-control, .lock-password-dialog")) return;
-      if (!botaoEhAcaoLancamento(botao)) return;
+      if (!dentroDeLancamentos(botao)||!botaoEhAcaoLancamento(botao)) return;
 
-      botao.classList.toggle("launch-action-locked", estado.bloqueado);
-      botao.setAttribute("aria-disabled", String(estado.bloqueado));
-      botao.title = estado.bloqueado ? "Bloqueado pelo diretor" : "";
+      botao.classList.toggle("launch-action-locked", estaBloqueado());
+      if(estaBloqueado()){if(!botao.hasAttribute("aria-disabled"))botao.dataset.lockAriaAdded="1";botao.setAttribute("aria-disabled","true");}else if(botao.dataset.lockAriaAdded){botao.removeAttribute("aria-disabled");delete botao.dataset.lockAriaAdded;}
+      
 
       if (botao.matches("#btnImportarRelatorioProdutivos, #btnImportarRelatorioPix, .irs-import")) {
-        botao.disabled = estado.bloqueado;
+        if(estaBloqueado()&&!botao.disabled){botao.dataset.lockDisabled="1";botao.disabled=true;}else if(!estaBloqueado()&&botao.dataset.lockDisabled){botao.disabled=false;delete botao.dataset.lockDisabled;}
       }
     });
   }
@@ -888,7 +890,7 @@ import {
   }
 
   function bloquearClique(evento) {
-    if (!estado.bloqueado) return;
+    if (!estaBloqueado()) return;
 
     const botao = evento.target.closest("button, a");
     if (!botao || !dentroDeLancamentos(botao) || !botaoEhAcaoLancamento(botao)) return;
@@ -907,7 +909,7 @@ import {
     if (!estado.bloqueado) return;
 
     const form = evento.target;
-    if (!form.matches("form") || !dentroDeLancamentos(form)) return;
+    if (!form.matches("form") || !dentroDeLancamentos(form) || form.closest(".lock-password-dialog,.lock-schedule-dialog,.mc-access") || form.method==="dialog") return;
 
     evento.preventDefault();
     evento.stopPropagation();
@@ -979,14 +981,14 @@ import {
         },
         erro => {
           console.error("Erro ao acompanhar bloqueio:", erro);
-          estado.carregando = false;
+          estado.carregando = true;
           atualizarVisual();
           mostrarToast("Não foi possível sincronizar o bloqueio global.", "error");
         }
       );
     } catch (erro) {
       console.error("Erro ao iniciar bloqueio:", erro);
-      estado.carregando = false;
+      estado.carregando = true;
       atualizarVisual();
       mostrarToast("Não foi possível carregar o estado do bloqueio.", "error");
     }
@@ -1050,7 +1052,7 @@ import {
 
     window.bloqueioLancamentos = {
       get bloqueado() {
-        return estado.bloqueado;
+        return estaBloqueado();
       },
 
       get programacao() {
@@ -1066,11 +1068,11 @@ import {
         abrirModalProgramacao,
 
       podeAlterar() {
-        return !estado.bloqueado;
+        return !estaBloqueado();
       },
 
       exigirLiberado() {
-        if (!estado.bloqueado) return true;
+        if (!estaBloqueado()) return true;
         mostrarToast(
           "A importação está indisponível enquanto os lançamentos estiverem bloqueados.",
           "warning"
