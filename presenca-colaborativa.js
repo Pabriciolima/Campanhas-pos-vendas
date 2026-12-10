@@ -57,6 +57,36 @@ let pcCursorPendente = null;
 let pcObserverTimer = 0;
 
 const pcTimersCursores = new Map();
+const pcBloqueados = new Map();
+const pcMotivos = ["Removido por falta de identificação","Removido para atualização da ferramenta"];
+let pcRefBloqueio, pcFirestoreAPI;
+async function pcIniciarBloqueios(){
+ const {firestore}=await import("./firebase-config.js");
+ pcFirestoreAPI=await import("https://www.gstatic.com/firebasejs/12.15.0/firebase-firestore.js");
+ pcRefBloqueio=pcFirestoreAPI.collection(firestore,"bloqueios_presenca");
+ pcFirestoreAPI.onSnapshot(pcRefBloqueio,snapshot=>{
+  pcBloqueados.clear();snapshot.forEach(d=>{if(d.data().ativo)pcBloqueados.set(d.id,d.data());});
+  const bloqueio=pcBloqueados.get(pcIdSessao());
+  let tela=document.getElementById("pcBloqueioIndividual");
+  if(bloqueio&&!tela){
+   tela=document.createElement("dialog");tela.id="pcBloqueioIndividual";tela.style.cssText="padding:32px;border:1px solid #64748b;border-radius:20px;max-width:420px;background:#142333;color:white";
+   const h=document.createElement("h2");h.textContent="Acesso temporariamente bloqueado";const p=document.createElement("p");p.textContent=bloqueio.motivo;const info=document.createElement("p");info.textContent="Aguarde a liberação do administrador.";tela.append(h,p,info);tela.addEventListener("cancel",e=>e.preventDefault());document.body.append(tela);tela.showModal();void pcCanal?.untrack();
+  }else if(!bloqueio&&tela){tela.close();tela.remove();void publicarPresenca(true);}
+  renderizarPresencas();
+ },err=>console.error("Falha ao sincronizar bloqueios individuais",err));
+}
+window.pcSessaoBloqueada=()=>pcBloqueados.has(pcIdSessao());
+async function pcGerenciarBloqueio(pessoa,liberar=false){
+ if(!pcAcessoOnline||!pcRefBloqueio||pessoa.sessao===pcIdSessao())return;
+ const d=document.createElement("dialog");d.style.cssText="padding:24px;border-radius:18px;max-width:420px;background:#142333;color:white";
+ const f=document.createElement("form");const h=document.createElement("h3");h.textContent=(liberar?"Liberar ":"Bloquear ")+pessoa.nome;f.append(h);
+ const sel=document.createElement("select");pcMotivos.forEach(m=>sel.add(new Option(m,m)));if(!liberar)f.append(sel);
+ const senha=document.createElement("input");senha.type="password";senha.placeholder="Senha administrativa";senha.required=true;senha.style.display="block";senha.style.margin="16px 0";f.append(senha);
+ const ok=document.createElement("button");ok.textContent=liberar?"Liberar acesso":"Confirmar bloqueio";const cancelar=document.createElement("button");cancelar.type="button";cancelar.textContent="Cancelar";cancelar.onclick=()=>d.close();const msg=document.createElement("p");f.append(ok,cancelar,msg);d.append(f);document.body.append(d);d.onclose=()=>d.remove();d.showModal();
+ f.onsubmit=async e=>{e.preventDefault();if(senha.value!==PC_SENHA_ONLINE){msg.textContent="Senha incorreta.";return;}ok.disabled=true;try{await pcFirestoreAPI.setDoc(pcFirestoreAPI.doc(pcRefBloqueio,pessoa.sessao),{ativo:!liberar,nome:pessoa.nome,filial:pessoa.filial,motivo:liberar?"":sel.value,atualizadoEm:pcFirestoreAPI.serverTimestamp()},{merge:true});d.close();}catch(err){msg.textContent="Não foi possível salvar: "+err.message;}finally{ok.disabled=false;}};
+}
+void pcIniciarBloqueios().catch(console.error);
+
 
 /*
  * ============================================================
@@ -251,6 +281,7 @@ function estadoAtual() {
 }
 
 async function publicarPresenca(forcar = false) {
+  if (window.pcSessaoBloqueada?.()) return;
   if (!perfilValido(pcPerfil)) { pcPerfil=null;sessionStorage.removeItem(PC_STORAGE);return; }
   if (!pcCanalEstaPronto() || document.hidden) return;
   const atual = estadoAtual();
@@ -332,7 +363,7 @@ function renderizarPresencas() {
   if (!lista) return;
   lista.replaceChildren();
 
-  if (!pessoas.length) {
+  if (!pessoas.length && !pcBloqueados.size) {
     const vazio = document.createElement("div");
     vazio.className = "pc-vazio";
     vazio.textContent = "Nenhum colaborador online neste momento.";
@@ -365,8 +396,10 @@ function renderizarPresencas() {
     ponto.className = "pc-ponto";
     ponto.title = "Online";
     item.append(avatar, dados, ponto);
+    if(pcAcessoOnline&&pessoa.sessao!==pcIdSessao()){item.tabIndex=0;item.style.cursor="pointer";item.onclick=()=>pcGerenciarBloqueio(pessoa);item.onkeydown=e=>{if(e.key==="Enter")pcGerenciarBloqueio(pessoa);};}
     lista.append(item);
   });
+  if(pcAcessoOnline)for(const [sessao,p] of pcBloqueados){const b=document.createElement("button");b.type="button";b.textContent="🔒 "+p.nome+" · "+p.filial+" — Liberar";b.style.cssText="display:block;width:100%;padding:12px;margin-top:8px";b.onclick=()=>pcGerenciarBloqueio({...p,sessao},true);lista.append(b);}
 }
 
 function contextoIgual(payload) {
