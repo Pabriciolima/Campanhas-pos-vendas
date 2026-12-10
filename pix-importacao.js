@@ -12,7 +12,7 @@ import {criarMiniaturasPix,renderizarCartoesPix} from './pix-importacao-miniatur
 import {escolherVersoesImportacaoPix} from './pix-importacao-comparacao.js?v=20261204-data18';
 import {lerImagemNps,lerImagemNpsGeral} from './pix-importacao-nps-imagem.js?v=20261204-npsocr28';
 import {vincularNps,aplicarNpsImportacao,percentualNpsImportacao,filiaisDestinoNpsGeral,filtrarNpsGeralImportacao} from './pix-importacao-nps-core.js?v=20261210-nps-auto';
-import {analisarPaginas,consolidar,cargoTipo,normalizar,ativoImportacaoPix,candidatosNomeImportacaoPix,opcoesVinculoPix} from './pix-importacao-core.js?v=20261210-filial-segura';
+import {analisarPaginas,consolidar,cargoTipo,normalizar,ativoImportacaoPix,candidatosNomeImportacaoPix,opcoesVinculoPix} from './pix-importacao-core.js?v=20261210-jardelson';
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const moeda=n=>n==null?'—':n.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
