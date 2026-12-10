@@ -91,14 +91,15 @@ export function candidatosNomeImportacaoPix(linha,participantes){
 }
 export function opcoesVinculoPix(linha,participantes){
  const r=candidatosNomeImportacaoPix(linha,participantes),ids=new Set(r.sugestoes.map(p=>String(p.id)));
- return participantes.filter(ativoImportacaoPix).map(p=>({...p,sugerido:ids.has(String(p.id)),compativel:cargoTipo(p.cargo)===linha.tipo})).sort((a,b)=>Number(b.sugerido)-Number(a.sugerido)||Number(b.compativel)-Number(a.compativel)||a.nome.localeCompare(b.nome,'pt-BR')||a.filial.localeCompare(b.filial,'pt-BR'));
+ return participantes.filter(p=>ativoImportacaoPix(p)&&linha.filial&&normalizar(p.filial)===normalizar(linha.filial)).map(p=>({...p,sugerido:ids.has(String(p.id)),compativel:cargoTipo(p.cargo)===linha.tipo})).sort((a,b)=>Number(b.sugerido)-Number(a.sugerido)||Number(b.compativel)-Number(a.compativel)||a.nome.localeCompare(b.nome,'pt-BR')||a.filial.localeCompare(b.filial,'pt-BR'));
 }
 function consolidarPeriodoPix(documentos, participantes, nucleos=[], vinculos={}, excluidos=new Set()) {
  const periodos=new Set(documentos.map(d=>d.inicio+'|'+d.fim));if(periodos.size>1)throw Error('Importe documentos do mesmo período. Os arquivos atuais têm datas diferentes.');
  const ativos=participantes.filter(p=>p.ativo!==false&&p.ativo!=='false');const individuais=[],semMovimento=[],pendencias=[],ignorados=[],vistos=new Set();
- documentos.forEach((doc,di)=>doc.linhas.forEach((r,ri)=>{
+ documentos.forEach((doc,di)=>doc.linhas.forEach((original,ri)=>{
+  const r={...original,filial:doc.filialImportacao||original.filial}; if(!r.filial)throw Error('Confirme a filial de origem do relatório antes de importar.');
   const key=`${di}:${r.indiceRevisao??ri}`,correspondencia=candidatosNomeImportacaoPix(r,participantes),candidatos=correspondencia.candidatos;
-  const manual=vinculos[key];if(manual==='__ignorar__'){ignorados.push({...r,key,motivo:'Fora da campanha, confirmado na conferência.'});return;}if(candidatos.length&&candidatos.every(p=>!ativoImportacaoPix(p))&&!manual){ignorados.push({...r,key,motivo:'Cadastro inativo: não será importado.'});return;}const p=manual?ativos.find(p=>String(p.id)===String(manual)):candidatos.length===1&&ativoImportacaoPix(candidatos[0])?candidatos[0]:null;
+  const manual=vinculos[key];if(manual==='__ignorar__'){ignorados.push({...r,key,motivo:'Fora da campanha, confirmado na conferência.'});return;}if(candidatos.length&&candidatos.every(p=>!ativoImportacaoPix(p))&&!manual){ignorados.push({...r,key,motivo:'Cadastro inativo: não será importado.'});return;}const p=manual?ativos.find(p=>String(p.id)===String(manual)&&normalizar(p.filial)===normalizar(r.filial)):candidatos.length===1&&ativoImportacaoPix(candidatos[0])?candidatos[0]:null;
   if(!p&&Number.isFinite(r.realizado)&&r.realizado<=0){ignorados.push({...r,key,motivo:'Sem movimento no relatório (realizado zerado ou negativo): não será considerado dia trabalhado.'});return;}
   if(!p){pendencias.push({...r,key,motivo:correspondencia.incompativel?'Nome identificado, mas o cargo cadastrado pertence a outro setor. Confira o relatório e o cargo na Base de participantes.':candidatos.length?'Nome presente em mais de uma filial. Selecione o cadastro correto.':'Nome não localizado. Selecione o cadastro ou deixe fora da importação.'});return;}
   if(excluidos.has(String(p.id))){ignorados.push({...r,key,motivo:'Removido deste lote de importação.'});return;}
