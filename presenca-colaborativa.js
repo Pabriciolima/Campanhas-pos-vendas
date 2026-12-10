@@ -11,7 +11,22 @@ Usa Supabase Realtime Presence. Não grava presença em tabelas.
 const PC_STORAGE = "campanhas_perfil_presenca_v1";
 const PC_SESSION = "campanhas_sessao_presenca_v1";
 const PC_CHANNEL = "hub-campanhas-presenca-v1";
-const PC_VERSION = "2026.09.02-09-hotfix";
+const PC_VERSION = "2026.12.10-gestores";
+const pcNormal = v => String(v||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toUpperCase().trim().replace(/\s+/g," ");
+const pcAdm = v => pcNormal(v)==="ADM";
+const pcFilialChave = v => pcNormal(v).replace(/\s*-\s*[A-Z]{2}$/,"");
+let pcGestores=[];
+async function pcCarregarGestores(){
+ if(typeof window.obterBaseImportacaoPix!=="function")throw Error("Base de gestores ainda indisponível. Tente novamente.");
+ const base=await window.obterBaseImportacaoPix();
+ pcGestores=(base.participantes||[]).filter(p=>/^(GERENTE|SUPERVISOR|COORDENADOR)\b/.test(pcNormal(p.cargo))&&p.ativo!==false&&!/INATIV|DESLIGAD/.test(pcNormal(p.status)));
+ if(!pcGestores.length)throw Error("Nenhum gestor disponível na base. Tente novamente.");
+ return pcGestores;
+}
+function pcCorrespondencias(nome,filial){
+ const n=pcNormal(nome);if(!/^[A-Z]+(?: [A-Z]+)*$/.test(n)||n.length<3||/^(TESTE|USUARIO|ADMIN|GESTOR|VISITANTE|ANONIMO)$/.test(n))return [];
+ return pcGestores.filter(p=>pcFilialChave(p.filial)===pcFilialChave(filial)&&pcNormal(p.nome).split(" ").some((_,i,a)=>a.slice(i,i+n.split(" ").length).join(" ")===n));
+}
 const PC_SENHA_ONLINE = "123321";
 const PC_SENHA_DIRETORIA = "123321";
 const pcNomeDiretoria = nome => /^ABEL(?:\s|$)/.test(String(nome || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toUpperCase());
@@ -41,7 +56,8 @@ const PC_MODULOS = {
   diretoria: "Diretoria"
 };
 
-let pcPerfil = lerPerfil();
+let pcPerfil = null;
+sessionStorage.removeItem(PC_STORAGE);
 let pcSupabase = null;
 let pcCanal = null;
 let pcConectado = false;
@@ -77,7 +93,7 @@ async function pcIniciarBloqueios(){
 }
 window.pcSessaoBloqueada=()=>pcBloqueados.has(pcIdSessao());
 async function pcGerenciarBloqueio(pessoa,liberar=false){
- if(!pcAcessoOnline||!pcRefBloqueio||pessoa.sessao===pcIdSessao())return;
+ if(!pcPerfil?.adminAutenticado||!pcAcessoOnline||!pcRefBloqueio||pessoa.sessao===pcIdSessao())return;
  const d=document.createElement("dialog");d.style.cssText="padding:24px;border-radius:18px;max-width:420px;background:#142333;color:white";
  const f=document.createElement("form");const h=document.createElement("h3");h.textContent=(liberar?"Liberar ":"Bloquear ")+pessoa.nome;f.append(h);
  const sel=document.createElement("select");pcMotivos.forEach(m=>sel.add(new Option(m,m)));if(!liberar)f.append(sel);
@@ -396,10 +412,10 @@ function renderizarPresencas() {
     ponto.className = "pc-ponto";
     ponto.title = "Online";
     item.append(avatar, dados, ponto);
-    if(pcAcessoOnline&&pessoa.sessao!==pcIdSessao()){item.tabIndex=0;item.style.cursor="pointer";item.onclick=()=>pcGerenciarBloqueio(pessoa);item.onkeydown=e=>{if(e.key==="Enter")pcGerenciarBloqueio(pessoa);};}
+    if(pcPerfil?.adminAutenticado&&pcAcessoOnline&&pessoa.sessao!==pcIdSessao()){item.tabIndex=0;item.style.cursor="pointer";item.onclick=()=>pcGerenciarBloqueio(pessoa);item.onkeydown=e=>{if(e.key==="Enter")pcGerenciarBloqueio(pessoa);};}
     lista.append(item);
   });
-  if(pcAcessoOnline)for(const [sessao,p] of pcBloqueados){const b=document.createElement("button");b.type="button";b.textContent="🔒 "+p.nome+" · "+p.filial+" — Liberar";b.style.cssText="display:block;width:100%;padding:12px;margin-top:8px";b.onclick=()=>pcGerenciarBloqueio({...p,sessao},true);lista.append(b);}
+  if(pcPerfil?.adminAutenticado&&pcAcessoOnline)for(const [sessao,p] of pcBloqueados){const b=document.createElement("button");b.type="button";b.textContent="🔒 "+p.nome+" · "+p.filial+" — Liberar";b.style.cssText="display:block;width:100%;padding:12px;margin-top:8px";b.onclick=()=>pcGerenciarBloqueio({...p,sessao},true);lista.append(b);}
 }
 
 function contextoIgual(payload) {
@@ -541,7 +557,8 @@ function abrirCadastro() {
 }
 
 function atualizarCamposCadastro() {
-  const executivo = pcNomeDiretoria(document.querySelector("#pcNome")?.value);
+  const adm = pcAdm(document.querySelector("#pcNome")?.value);
+  const executivo = adm || pcNomeDiretoria(document.querySelector("#pcNome")?.value);
   const filial = document.querySelector("#pcFilial");
   const senha = document.querySelector("#pcSenhaDiretoria");
   document.querySelector("#pcCampoFilial").hidden = executivo;
@@ -552,17 +569,18 @@ function atualizarCamposCadastro() {
   senha.required = executivo;
   senha.value = "";
   senha.removeAttribute("aria-invalid");
+  document.querySelector("#pcSugestoes")?.replaceChildren();
   const status = document.querySelector("#pcStatusCadastro");
   status.textContent = "";
   status.classList.remove("erro");
   document.querySelector("#pcCadastro .pc-card-top p").textContent = executivo
     ? "Informe sua senha para acessar o Painel da Diretoria."
-    : "Seu nome e sua filial serão exibidos somente para quem estiver usando o sistema agora.";
-  document.querySelector("#pcFormulario .pc-entrar").textContent = executivo ? "Entrar na Diretoria" : "Entrar no sistema";
+    : "Informe seu nome cadastrado como gestor e selecione sua filial.";
+  document.querySelector("#pcFormulario .pc-entrar").textContent = adm ? "Entrar como ADM" : executivo ? "Entrar na Diretoria" : "Entrar no sistema";
 }
 
 function fecharCadastro() {
-  if (!pcConectado) return;
+  if (!pcConectado || !pcPerfil) return;
   document.querySelector("#pcCadastro")?.classList.remove("aberto");
 }
 
@@ -810,7 +828,7 @@ function instalarInterface() {
           <label>SEU NOME<input id="pcNome" maxlength="60" autocomplete="name" placeholder="Digite seu nome" required></label>
           <label id="pcCampoFilial">SUA FILIAL<select id="pcFilial" required><option value="">Selecione a filial</option>${PC_FILIAIS.map(f => `<option value="${f}">${f}</option>`).join("")}</select></label>
           <label id="pcCampoSenhaDiretoria" hidden>SENHA DA DIRETORIA<input id="pcSenhaDiretoria" type="password" inputmode="numeric" autocomplete="current-password" placeholder="Digite sua senha" aria-describedby="pcStatusCadastro" disabled></label>
-          <div id="pcStatusCadastro" class="pc-status" aria-live="polite"></div>
+          <div id="pcSugestoes"></div><div id="pcStatusCadastro" class="pc-status" aria-live="polite"></div>
           <div class="pc-acoes"><button class="pc-cancelar" type="button">Cancelar</button><button class="pc-entrar" type="submit">Entrar no sistema</button></div>
         </div>
       </form>
@@ -842,7 +860,7 @@ function instalarInterface() {
   document.querySelector("#pcFormulario")?.addEventListener("submit", async evento => {
     evento.preventDefault();
 
-    const nome =
+    let nome =
       document.querySelector("#pcNome")
         ?.value
         .trim();
@@ -851,7 +869,8 @@ function instalarInterface() {
       document.querySelector("#pcFilial")
         ?.value;
 
-    const executivo = pcNomeDiretoria(nome);
+    const adm = pcAdm(nome);
+    const executivo = adm || pcNomeDiretoria(nome);
     if (!nome || (!executivo && !filial)) return;
     if (executivo && document.querySelector("#pcSenhaDiretoria")?.value !== PC_SENHA_DIRETORIA) {
       const status = document.querySelector("#pcStatusCadastro");
@@ -863,9 +882,29 @@ function instalarInterface() {
       senha.select();
       return;
     }
+    if(!executivo){
+      const status=document.querySelector("#pcStatusCadastro");
+      const btn=evento.submitter||document.querySelector("#pcFormulario .pc-entrar");
+      btn.disabled=true;
+      try{
+        await pcCarregarGestores();
+        const encontrados=pcCorrespondencias(nome,filial);
+        const exatos=encontrados.filter(p=>pcNormal(p.nome)===pcNormal(nome));
+        const candidatos=exatos.length?exatos:encontrados;
+        if(candidatos.length!==1){
+          status.textContent=candidatos.length?"Mais de um gestor encontrado. Selecione o nome completo na lista abaixo.":"Nome não encontrado na lista de gestores ativos desta filial.";
+          status.classList.add("erro");
+          const lista=document.querySelector("#pcSugestoes");lista.replaceChildren();
+          candidatos.forEach(p=>{const b=document.createElement("button");b.type="button";b.textContent=p.nome;b.style.cssText="display:block;margin:5px 0";b.onclick=()=>{document.querySelector("#pcNome").value=p.nome;lista.replaceChildren();};lista.append(b);});
+          return;
+        }
+        nome=candidatos[0].nome;
+      }catch(err){status.textContent=err.message;status.classList.add("erro");return;}finally{btn.disabled=false;}
+    }
     document.querySelector("#pcSenhaDiretoria").value = "";
-    salvarPerfil({ nome, filial: executivo ? "DIRETORIA" : filial, diretoriaAutenticada: executivo });
-    if (executivo) {
+    salvarPerfil({ nome: adm?"ADM":executivo?"Abel":nome, filial: adm?"ADMINISTRAÇÃO":executivo?"DIRETORIA":filial, diretoriaAutenticada: executivo&&!adm, adminAutenticado:adm });
+    pcAcessoOnline=adm;
+    if (executivo&&!adm) {
       document.querySelector("#pcCadastro")?.classList.remove("aberto");
       document.querySelector("#diretoriaNav")?.click();
     }
