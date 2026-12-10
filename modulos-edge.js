@@ -1,6 +1,7 @@
 const endpoint='https://ksyygambidrptnwndjhr.supabase.co/functions/v1/modulos-v2';
 const sessions=new Map(),logins=new Map();
 export async function chamarModulo(modulo,p,fetcher=fetch){
+ if(p.acao==="salvar"&&globalThis.bloqueioLancamentos?.podeAlterar()!==true)throw Error("Lançamentos bloqueados. Libere antes de alterar.");
  const token=sessions.get(modulo)||globalThis.sessionStorage?.getItem('modulo-v2-'+modulo);
  const r=await fetcher(endpoint,{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({...p,modulo,token})});
  const data=await r.json();if(!r.ok){if(r.status===401){sessions.delete(modulo);globalThis.sessionStorage?.removeItem('modulo-v2-'+modulo);}const e=Error(data.error||'Falha na conexão.');Object.assign(e,{status:r.status,trocaObrigatoria:data.trocaObrigatoria});throw e;}return data;
