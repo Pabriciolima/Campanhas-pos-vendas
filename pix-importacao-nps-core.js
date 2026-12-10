@@ -34,7 +34,7 @@ export function interpretarOcrNps(cabecalho,palavras,competencia,arquivo='Imagem
   const total=ws.some(w=>normalizar(w.text)==='TOTAL');
   if(total)continue;
   const nome=total?'TOTAL':ws.filter(w=>w.bbox.x0<(dn?.bbox.x0??min*.35)-3).map(w=>w.text).join(' ').trim();
-  if(!nome)continue;
+  if(!nome||normalizar(nome).includes('NAO IDENTIFICADO'))continue;
   linhas.push({nome,dn:dn?.text.match(/^\d{4}[A-Z]?/)?.[0]||'',total,meta:metaValor,realizado:valor,competencia,mesCabecalho:mes,arquivo,truncado:/\.{2,}|…/.test(nome),confianca:Math.min(...ws.filter(w=>cx(w)>=min&&cx(w)<max).map(w=>w.confidence??100)),erro:metaValor===null||valor===null?'Confira os percentuais: leitura incompleta.':''});
  }
  if(!linhas.length)throw Error('Nenhum resultado de NPS foi encontrado na imagem.');
@@ -48,7 +48,7 @@ export function vincularNps(documentos,participantes,vinculos={},catalogoFiliais
   const key=`${di}:${ri}`,manual=vinculos[key];
   const filiais=[...new Set(participantes.filter(p=>ativoImportacaoPix(p)&&String(p.dn||'').trim()===r.dn).map(p=>p.filial))];
   // O total da lista de consultores não é uma fonte autorizada de NPS geral.
-  if(r.total||r.excluidoImportacao===true)return;
+  if(r.total||r.excluidoImportacao===true||normalizar(r.nome).includes('NAO IDENTIFICADO'))return;
   if(doc.tipo==='geral' && r.origem==='painel-unidade'){
     const compacto=v=>normalizar(v).replace(/[^A-Z0-9]/g,'');
     const declaradas=[...new Set([...catalogoFiliais,...participantes.filter(ativoImportacaoPix).map(p=>p.filial)])].filter(f=>compacto(r.nome).includes(compacto(f)));
@@ -59,7 +59,7 @@ export function vincularNps(documentos,participantes,vinculos={},catalogoFiliais
   const porNome=participantes.filter(p=>normalizar(p.nome)===nome||nomeAliasImportacaoPix(p,nome,'nps')||(r.truncado&&prefixo.length>=20&&prefixo.split(' ').length>=3&&normalizar(p.nome).startsWith(prefixo)));
   const candidatos=porNome.filter(p=>!r.dn||String(p.dn||'').trim()===r.dn);
   if(candidatos.length&&candidatos.every(p=>!ativoImportacaoPix(p))&&!manual)return;
-  const p=manual?participantes.find(p=>String(p.id)===manual&&ativoImportacaoPix(p)):candidatos.length===1&&ativoImportacaoPix(candidatos[0])?candidatos[0]:null;
+  const p=manual?participantes.find(p=>String(p.id)===manual&&ativoImportacaoPix(p)&&(!r.dn||String(p.dn||'').trim()===r.dn)):candidatos.length===1&&ativoImportacaoPix(candidatos[0])?candidatos[0]:null;
   saida.push({...r,key,funcionarioId:p?.id,nomeCadastro:p?.nome,filial:p?.filial||'',elegivel:p?.usaNps===true,vinculado:!!p,motivo:!p?'Vincule o nome ao cadastro.':!p.usaNps?'Cargo sem bônus de NPS.':''});
  }));return saida;
 }
