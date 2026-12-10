@@ -30,11 +30,22 @@ async function calendarioMensalPix(datas,filial){
  chaveCalendario=chave;calendarioMensal={};const token=++consultaCalendario;
  try{const mapa=await window.obterCalendarioImportacaoPix(datas[0].slice(0,7),filial);if(token!==consultaCalendario)return;calendarioMensal=mapa;renderCalendarioMensalPix(datas);atualizarAcoes();}catch(e){if(token===consultaCalendario)status('Não foi possível consultar o calendário real. Confira as semanas manualmente.',true);}
 }
+function renderResumoSemanalPix(){
+ const el=$('#pin-resumo-semanal');if(!el)return;
+ const rows=resultado?.linhas||[];
+ el.innerHTML=[1,2,3,4].map(w=>{
+ const ds=[...$('#pin-datas-lote').querySelectorAll('[data-data]')].filter(x=>Number(x.value)===w).map(x=>x.dataset.data);
+ const grupos=new Map();
+ for(const l of rows.filter(l=>ds.includes(l.dataImportacao||l.inicio))){const k=String(l.funcionarioId);if(!grupos.has(k))grupos.set(k,{nome:l.nome,cargo:l.cargo,meta:0,realizado:0,dias:0,pendentes:0});const g=grupos.get(k);if(l.completo){g.meta+=Number(l.meta)||0;g.realizado+=Number(l.realizado)||0;g.dias++;}else g.pendentes++;}
+ return '<details class="pin-group" style="border:1px solid #367b79;border-radius:10px;padding:12px;margin:8px 0" '+(w===1?'open':'')+'><summary style="cursor:pointer;font-weight:700">S0'+w+' · Semana '+w+' — '+ds.length+' dias · '+grupos.size+' colaboradores</summary><p>'+ds.map(d=>esc(d.split('-').reverse().join('/'))).join(' · ')+'</p><div class="pin-table-wrap"><table><thead><tr><th>Colaborador / cargo</th><th>Meta do lote</th><th>Realizado do lote</th><th>Atingimento</th><th>Dias / pendências</th></tr></thead><tbody>'+[...grupos.values()].map(g=>'<tr><td><strong>'+esc(g.nome)+'</strong><small>'+esc(g.cargo)+'</small></td><td>'+moeda(g.meta)+'</td><td>'+moeda(g.realizado)+'</td><td>'+(g.meta>0?(100*g.realizado/g.meta).toFixed(2)+'%':'—')+'</td><td>'+g.dias+' / '+g.pendentes+'</td></tr>').join('')+'</tbody></table></div></details>';
+ }).join('');
+}
 function renderCalendarioMensalPix(datas){
  const el=$('#pin-datas-lote');if(!el||!modoMensal())return;
- const anteriores=Object.fromEntries([...el.querySelectorAll('[data-data]')].filter(x=>x.value).map(x=>[x.dataset.data,x.value]));el.hidden=false;el.style.cssText='padding:16px;border:1px solid #367b79;border-radius:12px;margin:12px 0;display:grid;gap:8px';
- el.innerHTML='<strong>Conferência mensal · '+datas.length+' dias</strong><p>Datas já registradas usam a semana do calendário da filial. Datas novas ou divergentes exigem confirmação. NPS deve ser importado separadamente.</p>'+datas.map(d=>{const v=calendarioMensal[d]||[],dia=new Date(d+'T12:00:00').getDay();return '<label style="display:block">'+esc(d.split('-').reverse().join('/'))+' · '+(v.length===1?'Calendário salvo':v.length?'Divergência no calendário':'Semana a confirmar')+' <select data-data="'+esc(d)+'" '+(dia===0?'disabled':'')+'><option value="">Selecione</option>'+[1,2,3,4].map(w=>'<option value="'+w+'" '+(Number(anteriores[d]|| (v.length===1?v[0]:0))===w?'selected':'')+'>Semana '+w+'</option>').join('')+'</select></label>';}).join('');
- el.querySelectorAll('[data-data]').forEach(x=>x.onchange=()=>{$('#pin-conferido').checked=false;atualizarAcoes();});
+ const anteriores=Object.fromEntries([...el.querySelectorAll('[data-data]')].filter(x=>x.value).map(x=>[x.dataset.data,x.value]));
+ el.hidden=false;el.style.cssText='padding:16px;border:1px solid #367b79;border-radius:12px;margin:12px 0';
+ el.innerHTML='<h2>Central de importação mensal</h2><p>'+esc($('#pin-filial-origem').value)+' · '+esc(datas[0].slice(0,7))+'</p><div style="display:flex;gap:24px;margin:12px 0"><strong>'+documentos.length+' documentos</strong><strong>'+datas.length+' datas</strong></div><p>Prévia dos valores deste lote, não da bonificação final. Datas sem calendário exigem confirmação.</p><details open><summary>Distribuição pelo calendário da campanha</summary><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px;padding:12px 0">'+datas.map(d=>{const v=calendarioMensal[d]||[],dia=new Date(d+'T12:00:00').getDay();return '<label>'+esc(d.split('-').reverse().join('/'))+' · '+(v.length===1?'Calendário salvo':'Confirmar')+' <select data-data="'+esc(d)+'" '+(dia===0?'disabled':'')+'><option value="">Selecione</option>'+[1,2,3,4].map(w=>'<option value="'+w+'" '+(Number(anteriores[d]||(v.length===1?v[0]:0))===w?'selected':'')+'>Semana '+w+'</option>').join('')+'</select></label>';}).join('')+'</div></details><div id="pin-resumo-semanal"></div>';
+ el.querySelectorAll('[data-data]').forEach(x=>x.onchange=()=>{$('#pin-conferido').checked=false;renderResumoSemanalPix();atualizarAcoes();});renderResumoSemanalPix();
 }
 async function confirmarMensalPix(){
  if(!mensalPronto()||!$('#pin-conferido').checked)return;
@@ -138,7 +149,7 @@ function atualizarAcoes(){
  $('#pin-removidos').querySelectorAll('button').forEach(b=>b.disabled=ocupado||salvo);
 }
 async function abrir(){npsManualPix?.fallback(false);if(salvo)limpar();consultaNpsChave='';void atualizarAvisoNpsSemanaPix();const panel=$('#pixImportacaoNova');panel.hidden=false;$('#pin-arquivos').focus();panel.scrollIntoView({behavior:'smooth',block:'start'});if(!$('#pin-nps-competencia').value)$('#pin-nps-competencia').value=$('#competenciaGlobal')?.value?.slice(0,7)||new Date().toISOString().slice(0,7);ocupado=true;fase='conferencia';atualizarAcoes();try{await carregarBaseNpsPix();await npsManualPix?.abrir(base);}catch(e){status(e,true);}finally{ocupado=false;fase='';atualizarAcoes();}}
-function limpar(){chaveCalendario='';calendarioMensal={};consultaCalendario++;
+function limpar(){if($('#pin-datas-lote'))$('#pin-datas-lote').remove();chaveCalendario='';calendarioMensal={};consultaCalendario++;
  npsManualPix?.fallback(false);geracao++;valoresOsImportacaoPix={};consultaNpsToken++;consultaNpsChave='';const aviso=$('#pin-nps-salvo');if(aviso){aviso.hidden=true;aviso.replaceChildren();}painelMiniaturas?.limpar();arquivosImportacao=[];documentos=[];resultado=null;vinculos={};excluidos=new Set();salvo=false;
  npsDocs.forEach(d=>{if(d.preview)URL.revokeObjectURL(d.preview);});npsDocs=[];npsLinks={};npsLidos=[];$('#pin-nps-filial').value='';$('#pin-nps-arquivos').value='';$('#pin-nps-geral-arquivos').value='';$('#pin-nps-conferido').checked=false;$('#pin-nps-previa').replaceChildren();$('#pin-nps-status').textContent='Envie o NPS da semana escolhida, mesmo que o print tenha sido emitido no mês seguinte.';
  $('#pin-arquivos').value='';$('#pin-conferido').checked=false;
@@ -178,7 +189,7 @@ async function importar(files){
   if(token!==geracao)return;documentos=novos;arquivosImportacao=files;$('#pin-data').value='';recalcular();
 
   $('#pixImportacaoNova').classList.add('pin-has-data');
- }catch(e){if(token===geracao){documentos=[];resultado=null;files.forEach(f=>miniaturasPix().atualizar(f.name,'pdf',{estado:'erro'}));status(e.message||'Falha na leitura.',true);}}finally{if(token===geracao){ocupado=false;fase='';if(documentos.length)recalcular();atualizarAcoes();}}
+ }catch(e){if(token===geracao){documentos=[];resultado=null;files.forEach(f=>miniaturasPix().atualizar(f.name,'pdf',{estado:'erro'}));status(e.message||'Falha na leitura.',true);}}finally{if(token===geracao){ocupado=false;fase='';if(documentos.length){try{recalcular();}catch(err){status(err.message||String(err),true);}}atualizarAcoes();}}
 }
 function renderRevisaoPrintPix(){
  const target=$('#pin-print-revisao');if(!target)return;
@@ -220,7 +231,7 @@ function recalcular(){
  const resumoDocs=$('#pin-documentos-detalhes summary');if(resumoDocs)resumoDocs.textContent=documentos.length+' documentos lidos · expandir miniaturas';
  const datasLote=[...new Set(documentos.map(d=>d.inicio))].sort(),multiplos=datasLote.length>1;
  if(multiplos||!$('#pin-data').value)$('#pin-data').value=periodo.inicio;
- let calendario=$('#pin-datas-lote');if(!calendario){calendario=document.createElement('div');calendario.id='pin-datas-lote';$('#pin-data').parentElement.after(calendario);}
+ let calendario=$('#pin-datas-lote');if(!calendario){calendario=document.createElement('div');calendario.id='pin-datas-lote';$('#pin-status').after(calendario);}
  calendario.hidden=!multiplos;calendario.innerHTML=multiplos?'<strong>'+datasLote.length+' dias identificados automaticamente</strong><ul>'+datasLote.map(d=>'<li>'+esc(d.split('-').reverse().join('/'))+' · '+linhas.filter(l=>l.inicio===d&&l.completo).length+' lançamento(s)</li>').join('')+'</ul><small>Cada arquivo será lançado na própria data. Selecione a semana correspondente ao lote.</small>':'';
  if(multiplos){const sel=$('#pin-semana');if(!sel.value)sel.value='auto';if(modoMensal()){renderCalendarioMensalPix(datasLote);void calendarioMensalPix(datasLote,filialOrigem);}}
  $('#pin-data').readOnly=multiplos;
@@ -405,7 +416,7 @@ function iniciar(){
  $('#pin-nps-limpar').onclick=()=>{if(ocupado||salvo)return;painelMiniaturas?.removerGrupo('nps');painelMiniaturas?.removerGrupo('geral');$('#pin-nps-geral-arquivos').value='';npsDocs.forEach(d=>{if(d.preview)URL.revokeObjectURL(d.preview);});npsDocs=[];arquivosImportacao=arquivosImportacao.filter(f=>documentos.some(d=>d.arquivo===f.name));npsLinks={};$('#pin-nps-conferido').checked=false;$('#pin-nps-arquivos').value='';$('#pin-nps-status').textContent='Imagem removida. O NPS salvo será preservado.';if(resultado)recalcular();};
  $('#pin-fechar').onclick=cancelar;$('#pin-cancelar').onclick=cancelar;$('#pin-confirmar').onclick=confirmar;
  $('#pin-limpar').onclick=()=>{if(!ocupado){$('#pin-arquivos').value='';$('#pin-arquivos').click();}};$('#pin-arquivos').onchange=e=>importar([...e.target.files]);
- area.addEventListener('change',async e=>{if(e.target.id==='pin-filial-origem'){if(!ocupado&&!salvo){chaveCalendario='';calendarioMensal={};recalcular();}return;}if(ocupado||salvo)return;
+ area.addEventListener('change',async e=>{if(e.target.id==='pin-filial-origem'){if(!ocupado&&!salvo){chaveCalendario='';calendarioMensal={};try{recalcular();}catch(err){status(err.message||String(err),true);}}return;}if(ocupado||salvo)return;
  if(e.target.hasAttribute('data-pin-os')){valoresOsImportacaoPix[e.target.dataset.pinOs]=e.target.value;$('#pin-conferido').checked=false;recalcular();return;}
  if(e.target.hasAttribute('data-pin-print-doc')){
   const d=documentos[Number(e.target.dataset.pinPrintDoc)],r=d?.revisaoImagem,ri=Number(e.target.dataset.pinPrintRow),c=Number(e.target.dataset.pinPrintCol);
@@ -415,7 +426,7 @@ function iniciar(){
  }
  if(e.target.dataset.pinNpsLink){const key=e.target.dataset.pinNpsLink,r=npsLidos.find(x=>x.key===key);if(r?.geral){npsLinks[key]=e.target.value;$('#pin-nps-conferido').checked=false;recalcular();}else await memorizarVinculoPix(key,e.target.value,true);return;}
  if(e.target.dataset.pinNpsCampo){const [di,ri]=e.target.dataset.pinNpsLinha.split(':').map(Number);const r=npsDocs[di].linhas[ri];r[e.target.dataset.pinNpsCampo]=percentualNpsImportacao(e.target.value);r.erro=r.meta==null||r.realizado==null?'Confira os percentuais.':'';$('#pin-nps-conferido').checked=false;recalcular();return;}
- const key=e.target.dataset.pinVinculo;if(key){await memorizarVinculoPix(key,e.target.value,false);}else {if(['pin-semana','pin-data','pin-nps-filial','pin-nps-competencia','pin-filial-origem'].includes(e.target.id)){$('#pin-conferido').checked=false;$('#pin-nps-conferido').checked=false;if(resultado||e.target.id==='pin-filial-origem'){recalcular();return;}}atualizarAcoes();}});
+ const key=e.target.dataset.pinVinculo;if(key){await memorizarVinculoPix(key,e.target.value,false);}else {if(['pin-semana','pin-data','pin-nps-filial','pin-nps-competencia','pin-filial-origem'].includes(e.target.id)){$('#pin-conferido').checked=false;$('#pin-nps-conferido').checked=false;if(documentos.length||resultado||e.target.id==='pin-filial-origem'){recalcular();return;}}atualizarAcoes();}});
  area.addEventListener('click',async e=>{
   const geral=e.target.closest('[data-pin-nps-geral]');if(geral&&!ocupado){const r=npsLidos.find(r=>r.key===geral.dataset.pinNpsGeral);if(r&&r.vinculado&&!r.erro){if(typeof window.conferirNpsFilialImportacao!=='function'){status('Atualize a página para abrir a conferência do NPS geral.',true);return;}Promise.resolve(window.conferirNpsFilialImportacao({filial:geral.dataset.pinNpsFilial||r.filial,competencia:r.competencia,meta:r.meta,realizado:r.realizado,semana:Number($('#pin-semana').value),origem:r.origem})).catch(e=>status(e.message,true));}return;}
   if(ocupado||salvo)return;
