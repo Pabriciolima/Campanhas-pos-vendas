@@ -1,4 +1,4 @@
-import {cargoTipo,normalizar,ativoImportacaoPix,centavos} from './pix-importacao-core.js?v=20261204-equipe31';
+import {cargoTipo,normalizar,ativoImportacaoPix,centavos} from './pix-importacao-core.js?v=20261210-naobonificado';
 import {diasSalvosPix} from './pix-importacao-diaria-core.js?v=20261204-data18';
 const assinatura=v=>JSON.stringify(ordenar(v));
 function ordenar(v){return Array.isArray(v)?v.map(ordenar):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,ordenar(v[k])])):v;}
@@ -32,7 +32,7 @@ export function reprocessarEquipePix(participantes,registros,nucleos=[],{periodo
  for(const r of fontesPeriodo)for(const pend of r.pendenciasEquipePorDia?.[data]||[])if(!pend.filiais?.length||pend.filiais.some(f=>unidades.some(u=>casa(u)===casa(f))))faltantes.push({data,filial:gestor.filial,setor:'vinculo:'+pend.nome});
  for(const u of unidades)for(const t of tipos){const existe=linhas.some(r=>casa(r.filial)===casa(u)&&cargoTipo(r.cargo)===t)||fontesPeriodo.some(r=>(r.coberturaEquipePorDia?.[data]||[]).some(c=>casa(c.filial)===casa(u)&&c.tipo===t));if(!existe)faltantes.push({data,filial:u,setor:t});}
  const dados=linhas.map(r=>({r,d:diasSalvosPix(r)[data]}));if(dados.some(x=>!x.d||x.d.realizado==null||String(x.d.realizado).trim()===''||!Number.isFinite(Number(x.d.realizado)))){faltantes.push({data,filial:gestor.filial,setor:'valor-diario'});continue;}
- const tecnicos=linhas.filter(r=>cargoTipo(r.cargo)==='tecnico'),balcoes=linhas.filter(r=>cargoTipo(r.cargo)==='balcao');
+ const remunerados=linhas.filter(r=>!normalizar(r.cargo).startsWith('NAO BONIFICADO'));const tecnicos=remunerados.filter(r=>cargoTipo(r.cargo)==='tecnico'),balcoes=remunerados.filter(r=>cargoTipo(r.cargo)==='balcao');
  const ts=tecnicos.map(r=>indicador(r,data,'ticketMedio')),ms=balcoes.map(r=>indicador(r,data,'margem'));
  const ticket=ts.length&&ts.every(v=>v!==null)?centavos(ts.reduce((s,n)=>s+n,0)/(['supervisor-tecnico','supervisor-posvendas'].includes(tipo)?ts.length:1)):null;
  const margem=ms.length&&ms.every(v=>v!==null)?centavos(ms.reduce((s,n)=>s+n,0)/ms.length):null;
