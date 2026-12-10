@@ -5028,6 +5028,15 @@ async function salvarLancamentoPix(evento) {
       }, { onConflict: "id" });
 
     if (error) throw error;
+    if (normalizarTextoPix(dados.cargo).startsWith("NAO BONIFICADO")) {
+      const {participantes,registros}=await carregarContextoImportacaoPix([{inicio:dados.competencia+"-01"}]);
+      const derivados=reprocessarEquipePix(participantes,registros,PIX_NUCLEOS_GESTORES,{periodos:[dados.competencia+"|"+Number(dados.semana)],preservarManuais:true});
+      if(derivados.lote.length){
+        const {error:erroEquipe}=await supabase.from("pix_lancamentos").upsert(derivados.lote,{onConflict:"id"});
+        if(erroEquipe)throw Error("Lançamento individual salvo, mas a consolidação da gestão falhou: "+erroEquipe.message);
+      }
+      if(derivados.avisos.length)await pixAlert("Composição registrada. Confira os gestores preservados: "+derivados.avisos.map(a=>a.nome+": "+a.motivo).join("; "));
+    }
 
     await carregarLancamentosPixUmaVez();
 
