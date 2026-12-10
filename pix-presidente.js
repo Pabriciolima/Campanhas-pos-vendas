@@ -1,11 +1,11 @@
-import {cargoTipo as cargoTipoEquipePix} from './pix-importacao-core.js?v=20261204-equipe31';
-import {reprocessarEquipePix} from './pix-equipe-core.js?v=20261204-equipe31';
+import {cargoTipo as cargoTipoEquipePix} from './pix-importacao-core.js?v=20261210-naobonificado';
+import {reprocessarEquipePix} from './pix-equipe-core.js?v=20261210-naobonificado';
 import {criarNpsGeralManualPix} from './pix-nps-manual-servico.js?v=20261204-npsmanual29';
 import {prepararNpsIndependentePix} from './pix-importacao-nps-independente.js?v=20261204-npsmanual29';
 import { instalarPreFechamentoPix } from "./pix-pre-fechamento-ui.js?v=20261204-01";
 import {criarPreferenciasImportacaoPix} from './pix-importacao-preferencias.js?v=20261204-vinculo23';
 import {criarEvidenciasImportacaoPix} from './pix-importacao-evidencias.js?v=20261204-multidias19';
-import {criarConfirmadorPix,localizarConflitosPix} from './pix-importacao-lote.js?v=20261204-equipe31';
+import {criarConfirmadorPix,localizarConflitosPix} from './pix-importacao-lote.js?v=20261210-naobonificado';
 import {aplicarStatusAuditoriaPix,registrarAuditoriaStatusPix} from './pix-auditoria-status.js?v=20261103-audit10';
 import {auditarPix} from "./pix-auditoria-core.js?v=20261103";
 import {instalarConferenciaPixFonte,coletarConferenciaPixFonte,preencherConferenciaPixFonte,renderizarPainelAuditoriaPix} from "./pix-auditoria-fonte.js?v=20261104-hide-panel1";
@@ -171,10 +171,14 @@ const CARGOS_PIX = [
   "Supervisor Pós-vendas",
   "Coordenador",
   "Gerente",
-  "Orçamentista / Facilitador de Negócios"
+  "Orçamentista / Facilitador de Negócios",
+  "Não Bonificado — Peças",
+  "Não Bonificado — Assistência"
 ];
 
 const POLITICAS_PIX = {
+  "Não Bonificado — Peças": {metrica:"composicao",bonusBase:0,bonusNps:0,objetivoNps:"",faixas:[]},
+  "Não Bonificado — Assistência": {metrica:"composicao",bonusBase:0,bonusNps:0,objetivoNps:"",faixas:[]},
   "Consultor Técnico": {
     metrica: "ticket",
     bonusBase: 600,
@@ -1471,7 +1475,7 @@ function pendenciasCriticasPix(
 ) {
   const pendencias = [];
 
-  if (!politica) {
+  if (!politica || politica.metrica === "composicao") {
     return pendencias;
   }
 
@@ -1719,6 +1723,7 @@ function calcularPixIndividual(lancamento) {
     ? apuracaoDiaria.realizadoSemanal
     : realizadoSemanalLegadoPix(lancamento);
 
+  if (politica.metrica === "composicao") return {...lancamento,nome:funcionario?.nome||lancamento.nome,cargo,politica,regraDiaria,apuracaoDiaria,realizadoSemanal:realizado,percentualMeta:meta>0?realizado/meta*100:0,atingiuMeta:false,bonusBase:0,bonusFaixa:0,bonusNps:0,penalidade:0,subtotal:0,bonusFinal:0,usaNps:false,usaOs:false,dadosCriticosCompletos:true,dadosCriticosPendentes:[],status:"NÃO BONIFICADO",observacao:"Composição exclusiva da meta e realizado da gestão."};
   const percentualMeta =
     meta > 0
       ? realizado / meta * 100
@@ -4268,7 +4273,7 @@ function renderCamposLancamentoPix(dados = {}) {
     }
 
     ${
-      politica.metrica === "margem"
+      politica.metrica === "composicao" ? `<p>Composição de meta e realizado da gestão. Sem bonificação individual.</p>` : politica.metrica === "margem"
         ? `
           <label>
             Margem realizada (%)
