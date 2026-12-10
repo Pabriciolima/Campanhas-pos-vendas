@@ -436,7 +436,9 @@ import {
     `;
   }
 
+  function podeAdministrar(){const p=window.obterPerfilCampanhas?.();return p?.adminAutenticado===true||p?.diretoriaAutenticada===true;}
   function abrirModalProgramacao() {
+    if(!podeAdministrar())return;
     garantirEstrutura();
 
     const dialog = $("#modalProgramacaoBloqueio");
@@ -476,7 +478,7 @@ import {
   async function salvarProgramacao(evento) {
     evento.preventDefault();
 
-    if (estado.salvando) return;
+    if (!podeAdministrar() || estado.salvando) return;
 
     const senha = $("#senhaProgramacaoBloqueio").value;
     const erro = $("#erroProgramacaoBloqueio");
@@ -734,10 +736,11 @@ import {
   }
 
   async function alternarBloqueio() {
+    if (!podeAdministrar()) return;
     if (estado.carregando || estado.salvando) return;
 
     const autorizado = await abrirModalSenha(estado.bloqueado ? "liberar" : "bloquear");
-    if (!autorizado) return;
+    if (!autorizado || !podeAdministrar()) return;
 
     try {
       estado.salvando = true;
@@ -788,7 +791,8 @@ import {
     const texto = normalizar([botao.textContent,botao.title,botao.getAttribute("aria-label")].join(" "));
     if(botao.closest(".launch-lock-control,.lock-password-dialog,.lock-schedule-dialog,.mc-access"))return false;
     if(/^(IMPRIMIR|EXPORTAR|BAIXAR|VER |VISUALIZAR|FECHAR|CANCELAR|VOLTAR|FILTRAR)/.test(texto)&&!/RESTAURAR/.test(texto))return false;
-    return (\n      /\b(EDITAR|EXCLUIR|REMOVER|APAGAR|DELETAR|SALVAR|IMPORTAR|DESVINCULAR|VINCULAR|INATIVAR|REATIVAR|REPROCESSAR|RESTAURAR|CADASTRAR|NOVO|NOVA|CONFIRMAR|APLICAR|VALIDAR|GRAVAR)\b/.test(texto) ||
+    return (
+      /\b(EDITAR|EXCLUIR|REMOVER|APAGAR|DELETAR|SALVAR|IMPORTAR|DESVINCULAR|VINCULAR|INATIVAR|REATIVAR|REPROCESSAR|RESTAURAR|CADASTRAR|NOVO|NOVA|CONFIRMAR|APLICAR|VALIDAR|GRAVAR)\b/.test(texto) ||
       texto.includes("NOVO LANCAMENTO") ||
       texto.includes("IMPORTAR RELATORIO") ||
       texto.includes("CONFIRMAR IMPORTACAO") ||
@@ -829,7 +833,7 @@ import {
   }
 
   function atualizarVisual() {
-    document.body.classList.toggle("lancamentos-bloqueados", estado.bloqueado);
+    document.body.classList.toggle("lancamentos-bloqueados", estaBloqueado());
 
     $$('[data-lock-module]').forEach(controle => {
       controle.classList.toggle("is-locked", estado.bloqueado);
@@ -859,6 +863,7 @@ import {
         $("[data-lock-schedule]", controle);
 
       if (botaoProgramar) {
+        botaoProgramar.hidden = !podeAdministrar();
         botaoProgramar.classList.toggle(
           "is-active",
           Boolean(programacao.ativa)
@@ -875,6 +880,7 @@ import {
       }
 
       const botao = $("[data-lock-toggle]", controle);
+      botao.hidden = !podeAdministrar();
       botao.textContent = estado.carregando
         ? "Carregando..."
         : estado.salvando
@@ -906,7 +912,7 @@ import {
   }
 
   function bloquearSubmit(evento) {
-    if (!estado.bloqueado) return;
+    if (!estaBloqueado()) return;
 
     const form = evento.target;
     if (!form.matches("form") || !dentroDeLancamentos(form) || form.closest(".lock-password-dialog,.lock-schedule-dialog,.mc-access") || form.method==="dialog") return;
@@ -1000,6 +1006,7 @@ import {
     atualizarVisual();
     iniciarEstado();
 
+    window.addEventListener("campanhas:perfil-alterado", atualizarVisual);
     document.addEventListener("click", bloquearClique, true);
     document.addEventListener("submit", bloquearSubmit, true);
 
