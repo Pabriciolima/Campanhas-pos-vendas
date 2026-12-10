@@ -1,4 +1,4 @@
-import {normalizar,cargoTipo,ativoImportacaoPix,candidatosNomeImportacaoPix} from './pix-importacao-core.js?v=20261204-vinculo23';
+import {normalizar,cargoTipo,ativoImportacaoPix,candidatosNomeImportacaoPix} from './pix-importacao-core.js?v=20261210-filial-segura';
 // Altera somente o cadastro selecionado, preservando os demais campos e todo o histórico financeiro.
 export function criarPreferenciasImportacaoPix(cliente,{agora=()=>new Date().toISOString(),filiais=[]}={}){
  async function alterar(esperado,aplicar){
@@ -15,7 +15,9 @@ export function criarPreferenciasImportacaoPix(cliente,{agora=()=>new Date().toI
   return {...data.dados,id:data.id,ativo:data.ativo!==false};
  }
  return {
-  async vincular(p,{nome,tipo}){
+  async desvincular(p,{nome,tipo}){return alterar(p,atual=>({...atual,aliasesImportacaoPix:(atual.aliasesImportacaoPix||[]).filter(a=>!(normalizar(a.nome)===normalizar(nome)&&a.tipo===tipo)),atualizadoEm:agora()}));},
+  async vincular(p,{nome,tipo,filial}){
+   if(tipo!=='nps'&&(!filial||normalizar(filial)!==normalizar(p.filial)))throw Error('Vínculo entre filiais diferentes não permitido.');
    const alias=String(nome||'').trim();if(normalizar(alias).length<3||alias.length>240||!['tecnico','balcao','nps'].includes(tipo))throw Error('Nome ou setor inválido para vínculo.');
    return alterar(p,atual=>{
     if(!ativoImportacaoPix(atual))throw Error('Este colaborador está inativo. Reative-o na Base de participantes para vincular.');
