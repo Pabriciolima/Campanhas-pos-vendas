@@ -8,6 +8,7 @@ export function numeroBR(v) {
 }
 export function cargoTipo(cargo) {
  const c=normalizar(cargo);
+ if(c.startsWith('NAO BONIFICADO'))return c.includes('PECAS')?'balcao':'tecnico';
  if(c.includes('GERENTE'))return 'gerente';
  if(c.includes('COORDENADOR'))return 'coordenador';
  if(c.includes('ORCAMENT')||c.includes('FACILITADOR'))return 'orcamentista';
@@ -122,10 +123,10 @@ function consolidarPeriodoPix(documentos, participantes, nucleos=[], vinculos={}
   if(!fontes.length)continue;
   const faltantes=unidades.flatMap(f=>tipos.filter(t=>!cobertura.some(r=>normalizar(r.filial)===normalizar(f)&&r.tipo===t)).map(t=>`${f} / ${t==='tecnico'?'Técnicos':'Balcão'}`));
   const pendentes=pendencias.some(r=>{if(r.filial)return unidades.some(f=>normalizar(f)===normalizar(r.filial));const doc=r.key.split(':')[0],casas=individuais.filter(i=>i.key.split(':')[0]===doc).map(i=>i.filial);return !casas.length||casas.some(c=>unidades.some(f=>normalizar(f)===normalizar(c)));});
-  const sum=k=>centavos(fontes.reduce((s,r)=>s+(r[k]??0),0));const margens=fontes.filter(r=>r.tipo==='balcao');
+  const sum=k=>centavos(fontes.reduce((s,r)=>s+(r[k]??0),0));const margens=fontes.filter(r=>r.tipo==='balcao'&&!normalizar(r.cargo).startsWith('NAO BONIFICADO'));
   // Supervisão técnica: média dos tickets de quem teve movimento na filial.
-  const tecnicos=fontes.filter(r=>r.tipo==='tecnico');
-  const ticketConsolidado=['supervisor-tecnico','supervisor-posvendas'].includes(tipo)?(tecnicos.length?centavos(tecnicos.reduce((s,r)=>s+(r.ticket??0),0)/tecnicos.length):null):tipos.includes('tecnico')?sum('ticket'):null;
+  const tecnicos=fontes.filter(r=>r.tipo==='tecnico'&&!normalizar(r.cargo).startsWith('NAO BONIFICADO'));
+  const ticketConsolidado=['supervisor-tecnico','supervisor-posvendas'].includes(tipo)?(tecnicos.length?centavos(tecnicos.reduce((s,r)=>s+(r.ticket??0),0)/tecnicos.length):null):tipos.includes('tecnico')&&tecnicos.length?centavos(tecnicos.reduce((s,r)=>s+(r.ticket??0),0)):null;
   saida.push({funcionarioId:p.id,nome:p.nome,cargo:p.cargo,filial:nucleo?unidades[0]:p.filial,dn:p.dn,tipo,origem:'Consolidado',inicio:documentos[0]?.inicio,fim:documentos[0]?.fim,meta:sum('meta'),realizado:sum('realizado'),ticket:ticketConsolidado,margem:margens.length?centavos(margens.reduce((s,r)=>s+r.margem,0)/margens.length):null,arquivosDetalhes:[...new Map(fontes.map(r=>[r.arquivo+'|'+r.pagina,{nome:r.arquivo,pagina:r.pagina,tipo:r.formatoFonte==='imagem'?'imagem':'pdf'}])).values()],arquivos:[...new Set(fontes.map(r=>r.arquivo).filter(Boolean))],fontes:fontes.map(r=>`${r.nome} · ${r.filial}`),nucleoFiliais:nucleo?unidades:[],completo:!faltantes.length&&!pendentes,motivo:faltantes.length?'Aguardando '+faltantes.join(', '):pendentes?'Há nomes sem vínculo; total sujeito à conferência.':'',faltantes});
  }
  const coberturaEquipe=[...new Map(cobertura.map(r=>[normalizar(r.filial)+'|'+r.tipo,{filial:r.filial,tipo:r.tipo}])).values()];
