@@ -5726,6 +5726,15 @@ window.consultarNpsImportacaoPix = async (competencia,semana) => {
   osAbertaPercentual:r.osAbertaPercentual,osAbertaInformada:r.osAbertaInformada
  }));
 };
+window.obterCalendarioImportacaoPix = async (competencia,filial) => {
+ const {registros}=await carregarContextoImportacaoPix([{inicio:competencia+'-01'}]);
+ const mapa={};
+ for(const r of registros.filter(r=>pixFilialNucleoNormalizada(r.filial)===pixFilialNucleoNormalizada(filial))){
+ if(![1,2,3,4].includes(Number(r.semana)))continue;
+ for(const d of new Set([...(r.datasAvaliadas||[]),...Object.keys(r.diasCalendario||{})])){if(!d.startsWith(competencia+'-'))continue;(mapa[d]??=[]).push(Number(r.semana));}
+ }
+ return Object.fromEntries(Object.entries(mapa).map(([d,v])=>[d,[...new Set(v)]]));
+};
 window.conferirConflitosImportacaoPix = async (linhas,semana) => {
   if(window.bloqueioLancamentos?.bloqueado || document.body.classList.contains('lancamentos-bloqueados'))throw Error('Os lançamentos estão bloqueados pelo diretor.');
   const {registros}=await carregarContextoImportacaoPix(linhas);
