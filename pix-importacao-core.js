@@ -84,12 +84,12 @@ export function candidatosNomeImportacaoPix(linha,participantes){
  const prefixos=escopo.filter(p=>prefixoNomePix(nome,p.nome)&&!(p.aliasesImportacaoPix||[]).some(a=>normalizar(a.nome)===nome&&normalizar(a.filial)!==normalizar(p.filial)));
  // Nome único completo de primeiro nome, restrito à filial e sem homônimos.
  const primeiro=tokensNomePix(nome);
- const homonimos=filial&&primeiro.length===1&&primeiro[0].length>=4?escopo.filter(p=>tokensNomePix(p.nome)[0]===primeiro[0]):[];
+ const homonimos=filial&&primeiro.length&&primeiro[0].length>=3?escopo.filter(p=>{const t=tokensNomePix(p.nome);return primeiro.length<=t.length&&primeiro.every((v,i)=>v===t[i]);}):[];
  const primeiroUnico=homonimos.length===1&&ativoImportacaoPix(homonimos[0])&&cargoTipo(homonimos[0].cargo)===linha.tipo?homonimos:[];
- const fortes=exatos.length?exatos:variantes.length?variantes:prefixos.length?prefixos:primeiroUnico;
+ const fortes=exatos.length?exatos:variantes.length?variantes:homonimos.length>1?homonimos:prefixos.length?prefixos:primeiroUnico;
  const compativeis=fortes.filter(p=>cargoTipo(p.cargo)===linha.tipo||linha.tipo==='nps');
  // Nunca escolher automaticamente entre homônimos ou cargos de setores diferentes.
- const candidatos=exatos.length?exatos:compativeis;
+ const candidatos=exatos.length?exatos:homonimos.length>1?homonimos:compativeis;
  const partes=tokensNomePix(nome),sugestoes=escopo.filter(p=>fortes.includes(p)||(partes[0]===tokensNomePix(p.nome)[0]&&partes.filter(t=>t.length>2&&tokensNomePix(p.nome).some(v=>v.startsWith(t)||t.startsWith(v))).length>=2));
  return {candidatos,variacao:!exatos.length,metodo:exatos.length?'exato':variantes.length?'mesmas-palavras':prefixos.length||primeiroUnico.length?'abreviado':'nenhum',sugestoes,incompativel:fortes.length>0&&!compativeis.length};
 }
