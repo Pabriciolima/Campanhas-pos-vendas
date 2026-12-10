@@ -4100,6 +4100,10 @@ function atualizarFuncionariosLancamentoPix(
   renderCamposLancamentoPix();
 }
 
+function cargoConsolidadoPix(cargo) {
+  return ["supervisor-tecnico","supervisor-balcao","supervisor-posvendas","orcamentista","gerente","coordenador"].includes(cargoTipoEquipePix(cargo));
+}
+
 function renderCamposLancamentoPix(dados = {}) {
   const campoFuncionario =
     $("#pixLancamentoFuncionario");
@@ -4114,6 +4118,9 @@ function renderCamposLancamentoPix(dados = {}) {
 
   const preview =
     $("#pixResultadoPreview");
+  const botaoSalvar = $("#formPixPresidente")?.querySelector("button[type=submit]");
+  const consolidado = !!funcionario && cargoConsolidadoPix(funcionario.cargo);
+  if (botaoSalvar) botaoSalvar.hidden = consolidado;
 
   if (
     !area ||
@@ -4185,6 +4192,13 @@ function renderCamposLancamentoPix(dados = {}) {
   }
   const semana =
     Number($("#pixLancamentoSemana")?.value || 1);
+  if (consolidado) {
+    const registro = estadoPix.lancamentos.find(r => String(r.funcionarioId) === String(funcionario.id) && r.competencia === competenciaLancamento && Number(r.semana) === semana);
+    const resultado = registro ? calcularPix(registro) : null;
+    area.innerHTML = `<section class="pix-manager-nucleus"><strong>Consolidação automática da equipe</strong><p>Meta, realizado e indicadores comerciais são alimentados pelos colaboradores da equipe. Este cargo não permite lançamento manual. O NPS geral continua disponível na área própria.</p><p>${registro ? "Meta semanal: <b>"+pixMoeda(registro.metaSemanal)+"</b> · Realizado: <b>"+pixMoeda(resultado.realizadoSemanal)+"</b>" : "Aguardando lançamentos da equipe para esta semana."}</p>${registro && !registro.consolidacaoEquipe ? "<p>Registro histórico preservado para conferência.</p>" : ""}</section>`;
+    preview.innerHTML = resultado ? `<p>Bonificação apurada: <strong>${pixMoeda(resultado.bonusFinal)}</strong></p>` : "Aguardando consolidação.";
+    return;
+  }
   const nucleoGerente = pixNucleoGestorVisual({
     funcionarioId:funcionario.id,nome:funcionario.nome,
     filial:$("#pixLancamentoFilial")?.value || funcionario.filial,
@@ -4932,6 +4946,8 @@ async function salvarLancamentoPix(evento) {
     return;
   }
 
+  const selecionado = pixFuncionarioPorId($("#pixLancamentoFuncionario")?.value);
+  if (selecionado && cargoConsolidadoPix(selecionado.cargo)) { pixAlert("Cargo consolidado automaticamente pela equipe. Lançamento manual não permitido."); return; }
   const botao = evento.submitter;
 
   try {
@@ -5028,7 +5044,7 @@ async function salvarLancamentoPix(evento) {
       }, { onConflict: "id" });
 
     if (error) throw error;
-    if (normalizarTextoPix(dados.cargo).startsWith("NAO BONIFICADO")) {
+    if (["tecnico","balcao"].includes(cargoTipoEquipePix(dados.cargo))) {
       const {participantes,registros}=await carregarContextoImportacaoPix([{inicio:dados.competencia+"-01"}]);
       const derivados=reprocessarEquipePix(participantes,registros,PIX_NUCLEOS_GESTORES,{periodos:[dados.competencia+"|"+Number(dados.semana)],preservarManuais:true});
       if(derivados.lote.length){
