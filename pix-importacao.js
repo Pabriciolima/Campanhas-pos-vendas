@@ -139,7 +139,7 @@ async function ler(file,token=geracao){
 async function importar(files){
  if(ocupado||!files.length)return;
  if(new Set(files.map(f=>f.name)).size!==files.length){status('Há arquivos com o mesmo nome. Renomeie-os antes de importar.',true);return;}
- if(files.length>30){status('Importe até 30 documentos por vez.',true);return;}
+
  if(window.bloqueioLancamentos?.bloqueado||document.body.classList.contains('lancamentos-bloqueados')){status('Os lançamentos estão bloqueados pelo diretor.',true);return;}
  // A seleção de arquivos já está capturada; limpar não perde o lote recebido.
  limpar();miniaturasPix().selecionar(files,'pdf');ocupado=true;fase='leitura';const token=geracao;atualizarAcoes();
