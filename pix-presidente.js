@@ -3,7 +3,7 @@ import {reprocessarEquipePix} from './pix-equipe-core.js?v=20261210-naobonificad
 import {criarNpsGeralManualPix} from './pix-nps-manual-servico.js?v=20261204-npsmanual29';
 import {prepararNpsIndependentePix} from './pix-importacao-nps-independente.js?v=20261204-npsmanual29';
 import { instalarPreFechamentoPix } from "./pix-pre-fechamento-ui.js?v=20261204-01";
-import {criarPreferenciasImportacaoPix} from './pix-importacao-preferencias.js?v=20261204-vinculo23';
+import {criarPreferenciasImportacaoPix} from './pix-importacao-preferencias.js?v=20261210-filial-segura';
 import {criarEvidenciasImportacaoPix} from './pix-importacao-evidencias.js?v=20261204-multidias19';
 import {criarConfirmadorPix,localizarConflitosPix} from './pix-importacao-lote.js?v=20261210-naobonificado';
 import {aplicarStatusAuditoriaPix,registrarAuditoriaStatusPix} from './pix-auditoria-status.js?v=20261103-audit10';
@@ -5791,6 +5791,7 @@ function refletirPreferenciaImportacaoPix(p){
  try{renderFuncionariosPix();}catch(e){console.warn('Cadastro salvo; atualize a Base de participantes.',e);}
  return {filiais:FILIAIS_PIX.map(f=>f.unidade),participantes:participantesPix().map(p=>({...p,usaNps:cargoUsaNpsPix(p.cargo)})),nucleos:PIX_NUCLEOS_GESTORES.map(n=>({...n,filiais:[...n.filiais]}))};
 }
+window.desvincularImportacaoPix=async(p,alias)=>refletirPreferenciaImportacaoPix(await preferenciasImportacaoPix.desvincular(p,alias));
 window.salvarVinculoImportacaoPix=async(p,alias)=>refletirPreferenciaImportacaoPix(await preferenciasImportacaoPix.vincular(p,alias));
 window.inativarParticipanteImportacaoPix=async (p,alias)=>refletirPreferenciaImportacaoPix(await preferenciasImportacaoPix.inativar(p,alias));
 
