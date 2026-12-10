@@ -99,7 +99,7 @@ export function opcoesVinculoPix(linha,participantes){
 }
 function consolidarPeriodoPix(documentos, participantes, nucleos=[], vinculos={}, excluidos=new Set()) {
  const periodos=new Set(documentos.map(d=>d.inicio+'|'+d.fim));if(periodos.size>1)throw Error('Importe documentos do mesmo período. Os arquivos atuais têm datas diferentes.');
- const ativos=participantes.filter(p=>p.ativo!==false&&p.ativo!=='false');const individuais=[],semMovimento=[],pendencias=[],ignorados=[],vistos=new Set();
+ const ativos=participantes.filter(p=>p.ativo!==false&&p.ativo!=='false');const individuais=[],semMovimento=[],pendencias=[],ignorados=[],vistos=new Map();
  documentos.forEach((doc,di)=>doc.linhas.forEach((original,ri)=>{
   const r={...original,inicio:doc.inicio,fim:doc.fim,filial:doc.filialImportacao||original.filial}; if(!r.filial)throw Error('Confirme a filial de origem do relatório antes de importar.');
   const key=`${di}:${r.indiceRevisao??ri}`,correspondencia=candidatosNomeImportacaoPix(r,participantes),candidatos=correspondencia.candidatos;
@@ -110,7 +110,7 @@ function consolidarPeriodoPix(documentos, participantes, nucleos=[], vinculos={}
   const cargo=cargoTipo(p.cargo);
   if(cargo!==r.tipo){ignorados.push({...r,key,motivo:`Nome vinculado a ${p.nome} · ${p.filial}. Cargo cadastrado: ${p.cargo}. Este relatório é de outro setor; o vínculo foi preservado, mas os indicadores não serão usados para apurar este cargo.`});return;}
   const identidade=[p.id,r.tipo,r.inicio,r.fim].join('|');
-  if(vistos.has(identidade)){pendencias.push({...r,key,nome:r.nome,motivo:`Possível duplicidade de ${p.nome} na data ${doc.inicio}. Confira a origem e ignore somente esta linha se repetida.`});return;}vistos.add(identidade);
+  if(vistos.has(identidade)){const anterior=vistos.get(identidade);pendencias.push({...r,key,duplicidade:true,anterior,nome:r.nome,motivo:`Possível duplicidade de ${p.nome} na data ${doc.inicio}. Confira a origem e ignore somente esta linha se repetida.`});return;}vistos.set(identidade,{key,arquivo:r.arquivo,pagina:r.pagina,meta:r.meta,realizado:r.realizado,ticket:r.ticket,margem:r.margem});
   if(Number.isFinite(r.realizado)&&r.realizado<=0){semMovimento.push({...r,key,filial:p.filial});ignorados.push({...r,key,nome:p.nome,filial:p.filial,motivo:'Sem movimento no relatório (realizado zerado ou negativo): não será considerado dia trabalhado.'});return;}
   individuais.push({...r,key,funcionarioId:p.id,nome:p.nome,filial:p.filial,cargo:p.cargo,dn:p.dn,origem:'Individual',vinculoNome:manual?'manual':nomeAliasImportacaoPix(p,r.nome,r.tipo)?'salvo':correspondencia.metodo==='abreviado'?'abreviado':correspondencia.variacao?'mesmas-palavras':'exato',arquivosDetalhes:[{nome:r.arquivo,pagina:r.pagina,tipo:r.formatoFonte==='imagem'?'imagem':'pdf'}],arquivos:r.arquivo?[r.arquivo]:[],fontes:[r.nome],completo:true});
  }));
