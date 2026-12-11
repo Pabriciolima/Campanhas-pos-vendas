@@ -1837,7 +1837,7 @@ function calcularPixIndividual(lancamento) {
           ? pixChaveNucleo(item)?.split("|").slice(0,2).join("|") === pixChaveNucleo(lancamento)?.split("|").slice(0,2).join("|")
           : String(item.funcionarioId) === String(lancamento.funcionarioId)) &&
         String(item.competencia) === String(lancamento.competencia) &&
-        Number(item.semana) >= 1 && Number(item.semana) <= 3 &&
+        Number(item.semana) >= 1 && Number(item.semana) < semanaNps && Number(item.semana) <= 3 &&
         (pixNpsNucleo(item)
           ? pixNpsNucleo(item).atingiu
           : campoPixRealmenteInformado(item, "realizadoNps", "realizadoNpsInformado") &&
@@ -3168,7 +3168,7 @@ function montarTabelaResultadosPix(
               <td>${indicadorPixTexto(resultado)}</td>
               <td><span style="color:${pixNumero(resultado.bonusBase)>0?'#15803d':'#dc2626'};font-weight:650">${pixMoeda(resultado.bonusBase)}</span></td>
               <td><span style="color:${pixNumero(resultado.bonusFaixa)>0?'#15803d':'#dc2626'};font-weight:650">${pixMoeda(resultado.bonusFaixa)}</span></td>
-              <td><span style="color:${pixNumero(resultado.bonusNps)>0?'#15803d':'#dc2626'};font-weight:650">${pixMoeda(resultado.bonusNps)}</span></td>
+              <td><span style="color:${pixNumero(resultado.bonusNps)>0?'#15803d':'var(--monaco-muted,#64748b)'};font-weight:650">${resultado.usaNps?pixMoeda(resultado.bonusNps):'Não se aplica'}</span>${resultado.npsCofrinhoStatus?'<small style="display:block;color:#b7791f;font-weight:700">Cofrinho: '+pixMoeda(resultado.npsCofrinhoPotencial)+' · '+protegerHtml(resultado.npsCofrinhoStatus)+'</small>':resultado.npsMensalUnidade?'<small style="display:block">NPS geral · fechamento S4</small>':''}</td>
               <td class="pix-penalty" style="color:${pixNumero(resultado.penalidade)!==0?'#dc2626':'var(--monaco-muted,#64748b)'} !important">
                 ${pixMoeda(resultado.penalidade)}
               </td>
@@ -3333,7 +3333,7 @@ function renderCofrinhoNpsPix() {
   const quarta = semanas[3];
   const npsUnidade = npsUnidadePix.avaliar(funcionario.filial, competencia);
   const acumulado = semanas.filter(item => item.atingiu).length * 250;
-  const guardado = quarta.informado ? 0 : semanas.slice(0, 3).filter(item => item.atingiu).length * 250;
+  const guardado = semanas.slice(0, 3).filter(item => item.atingiu).length * 250;
   const liberado = quarta.atingiu && npsUnidade.atingiu ? acumulado : 0;
   const status = quarta.informado && !npsUnidade.atingiu
     ? (npsUnidade.status === "NAO_ATINGIDO" ? "Bloqueado pela filial" : "Aguardando filial")
@@ -3347,7 +3347,7 @@ function renderCofrinhoNpsPix() {
       <span class="pix-piggy-mini-icon" aria-hidden="true">🐷</span>
       <div class="pix-piggy-mini-info">
         <span class="pix-piggy-mini-label">Cofrinho NPS <span class="pix-piggy-mini-state">${status}</span></span>
-        <strong>${pixMoeda(quarta.atingiu ? liberado : guardado)}</strong>
+        <strong>${pixMoeda(liberado || guardado)}</strong>
         <small>${detalhe}</small>
       </div>
     </div>
