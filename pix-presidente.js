@@ -1862,8 +1862,8 @@ function calcularPixIndividual(lancamento) {
   const bonusNps = npsMensalUnidade
     ? (semanaNps===4 ? pixNumero(politica.bonusNps) * npsUnidade.filiais.filter(f=>f.atingiu).length : 0)
     : regraDiaria
-    ? (usaNps && semanaNps === 4 && npsSemanalElegivel && npsUnidade.atingiu
-        ? saldoCofrinhoNps + valorNpsSemanal
+    ? (usaNps && semanaNps === 4 && npsUnidade.atingiu
+        ? saldoCofrinhoNps
         : 0)
     : (npsSemanalElegivel && dadosCriticosCompletos && semanaNps === 4
         ? politica.bonusNps
@@ -1871,7 +1871,7 @@ function calcularPixIndividual(lancamento) {
   const npsCofrinhoStatus = !usaCofrinhoNps
     ? ""
     : semanaNps === 4
-      ? (!npsUnidade.atingiu ? (npsUnidade.status === "NAO_ATINGIDO" ? "BLOQUEADO PELA FILIAL" : "AGUARDANDO NPS DA FILIAL") : npsSemanalElegivel ? "LIBERADO" : npsInformado ? "NÃO LIBERADO" : "AGUARDANDO SEMANA 4")
+      ? (!npsUnidade.atingiu ? (npsUnidade.status === "NAO_ATINGIDO" ? "BLOQUEADO PELA FILIAL" : "AGUARDANDO NPS DA FILIAL") : saldoCofrinhoNps > 0 ? "LIBERADO" : "SEM SALDO RESERVADO")
       : "ACUMULANDO";
   const npsCofrinhoPotencial = usaCofrinhoNps
     ? saldoCofrinhoNps + (semanaNps < 4 && npsSemanalElegivel && !semanasNpsAtingidas.has(semanaNps) ? valorNpsSemanal : 0)
@@ -1944,8 +1944,8 @@ function calcularPixIndividual(lancamento) {
     if (diasPendentesPix > 0) partes.push(`${diasPendentesPix} dia(s) ainda sem lançamento`);
     if (apuracaoDiaria.deficitFinal > 0) partes.push(`déficit acumulado: ${pixMoeda(apuracaoDiaria.deficitFinal)}`);
     if (bonusFaixa > 0) partes.push(`bônus de ${politica.metrica === "margem" ? "margem" : "ticket médio"} conquistado`);
-    if (usaCofrinhoNps && semanaNps < 4 && npsSemanalElegivel) partes.push("NPS atingido: R$ 250,00 reservado no cofrinho, pagamento condicionado ao NPS individual da semana 4 e ao NPS geral da filial");
-    if (usaCofrinhoNps && semanaNps === 4 && !npsSemanalElegivel) partes.push("NPS do mês não liberado: semana 4 não atingiu a meta ou está pendente");
+    if (usaCofrinhoNps && semanaNps < 4 && npsSemanalElegivel) partes.push("NPS atingido: R$ 250,00 reservado no cofrinho, pagamento condicionado ao NPS geral da filial na S4");
+    if (usaCofrinhoNps && semanaNps === 4 && !saldoCofrinhoNps) partes.push("NPS sem saldo reservado nas semanas 1 a 3");
     if (exigeNpsUnidade) partes.push(mensagemNpsUnidade(npsUnidade));
     if (bonusNps > 0) partes.push(`${npsMensalUnidade ? "NPS mensal pelo geral da unidade/núcleo" : "cofrinho NPS liberado na semana 4"}: ${pixMoeda(bonusNps)}`);
     if (npsMensalUnidade && semanaNps < 4) partes.push("NPS deste cargo é mensal: valor da política por filial atingida na S4, sem cofrinho semanal");
@@ -3334,12 +3334,11 @@ function renderCofrinhoNpsPix() {
   const npsUnidade = npsUnidadePix.avaliar(funcionario.filial, competencia);
   const acumulado = semanas.filter(item => item.atingiu).length * 250;
   const guardado = semanas.slice(0, 3).filter(item => item.atingiu).length * 250;
-  const liberado = quarta.atingiu && npsUnidade.atingiu ? acumulado : 0;
-  const status = quarta.informado && !npsUnidade.atingiu
+  const liberado = npsUnidade.atingiu ? guardado : 0;
+  const status = !npsUnidade.atingiu
     ? (npsUnidade.status === "NAO_ATINGIDO" ? "Bloqueado pela filial" : "Aguardando filial")
-    : quarta.atingiu ? "Liberado" : quarta.informado ? "Não liberado" : "Acumulando";
-  const detalhe = quarta.informado && !npsUnidade.atingiu ? mensagemNpsUnidade(npsUnidade)
-    : quarta.atingiu ? "NPS individual e da filial atingidos" : quarta.informado ? "NPS individual da semana 4 não atingido" : "Reservado · exige NPS individual e geral da filial";
+    : liberado > 0 ? "Liberado" : "Sem saldo reservado";
+  const detalhe = !npsUnidade.atingiu ? mensagemNpsUnidade(npsUnidade) : "NPS geral atingido · liberação do saldo reservado na S4";
   const quantidade = semanas.filter(item => item.atingiu).length;
   area.hidden = false;
   area.innerHTML = `<div class="pix-piggy-mini">
