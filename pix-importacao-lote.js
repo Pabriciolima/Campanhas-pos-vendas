@@ -26,7 +26,6 @@ function prepararDiaPix(linhas,semana,participantes,registros,{atualizar=false,r
   const existentes=encontrar(l,semana,registros);if(existentes.length>1)throw Error(`Há lançamentos duplicados para ${p.nome}.`);
   const anterior=existentes[0],escolha=resolucoes[ident];
   if(l.osAbertaPercentual!=null&&(Number(semana)!==4||cargoTipo(p.cargo)!=='tecnico'||!Number.isFinite(l.osAbertaPercentual)||l.osAbertaPercentual<0||l.osAbertaPercentual>100))throw Error('O.S. em aberto deve ser um percentual de 0 a 100, somente para consultor técnico na Semana 4.');
-  if(Number(semana)===4&&cargoTipo(p.cargo)==='tecnico'&&l.osAbertaPercentual==null&&(!informado(anterior,'osAbertaPercentual','osAbertaInformada')||anterior?.osAbertaPercentual==null||String(anterior.osAbertaPercentual).trim()===''||!Number.isFinite(Number(anterior.osAbertaPercentual))||Number(anterior.osAbertaPercentual)<0||Number(anterior.osAbertaPercentual)>100))throw Error('Informe O.S. em aberto (%) de '+p.nome+' para o fechamento da Semana 4.');
   if(escolha&&(!anterior||escolha.registroId!==anterior.id||escolha.assinatura!==assinaturaRegistroPix(anterior)))throw Error(`O lançamento de ${p.nome} mudou após a comparação. Compare novamente.`);
   if(escolha?.acao==='manter'){mantidos++;continue;}
   const previa=preverImportacaoDiariaPix(l,anterior);
