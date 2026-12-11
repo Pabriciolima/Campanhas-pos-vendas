@@ -5,7 +5,7 @@ import {prepararNpsIndependentePix} from './pix-importacao-nps-independente.js?v
 import { instalarPreFechamentoPix } from "./pix-pre-fechamento-ui.js?v=20261204-01";
 import {criarPreferenciasImportacaoPix} from './pix-importacao-preferencias.js?v=20261210-filial-segura';
 import {criarEvidenciasImportacaoPix} from './pix-importacao-evidencias.js?v=20261204-multidias19';
-import {criarConfirmadorPix,localizarConflitosPix} from './pix-importacao-lote.js?v=20261210-naobonificado';
+import {criarConfirmadorPix,localizarConflitosPix} from './pix-importacao-lote.js?v=20261211-os-pendente';
 import {aplicarStatusAuditoriaPix,registrarAuditoriaStatusPix} from './pix-auditoria-status.js?v=20261103-audit10';
 import {auditarPix} from "./pix-auditoria-core.js?v=20261103";
 import {instalarConferenciaPixFonte,coletarConferenciaPixFonte,preencherConferenciaPixFonte,renderizarPainelAuditoriaPix} from "./pix-auditoria-fonte.js?v=20261104-hide-panel1";
