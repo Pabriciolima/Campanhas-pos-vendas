@@ -1380,7 +1380,7 @@ function avaliarNpsMensalUnidadePix(lancamento) {
   const nucleo=pixNucleoGestor(lancamento);
   const unidades=[...new Set(nucleo?.filiais?.length?nucleo.filiais:[lancamento.filial||pixFuncionarioPorId(lancamento.funcionarioId)?.filial])].filter(Boolean);
   const filiais=unidades.map(filial=>({filial,...npsUnidadePix.avaliar(filial,lancamento.competencia)}));
-  const atingiu=filiais.length>0&&filiais.every(f=>f.atingiu);
+  const atingiu=filiais.some(f=>f.atingiu);
   const status=atingiu?'ATINGIDO':filiais.some(f=>f.status==='ERRO')?'ERRO':filiais.some(f=>f.status==='CARREGANDO')?'CARREGANDO':!filiais.length||filiais.some(f=>!['ATINGIDO','NAO_ATINGIDO'].includes(f.status))?'PENDENTE':'NAO_ATINGIDO';
   return {atingiu,status,meta:filiais.length===1?filiais[0].meta:null,realizado:filiais.length===1?filiais[0].realizado:null,modalidade:'mensal-unidade',filiais};
 }
@@ -1860,7 +1860,7 @@ function calcularPixIndividual(lancamento) {
       : npsUnidadePix.avaliar(lancamento.filial || funcionario?.filial, lancamento.competencia))
     : { status: "NAO_APLICAVEL", atingiu: true, meta: null, realizado: null });
   const bonusNps = npsMensalUnidade
-    ? (semanaNps===4 && npsUnidade.atingiu ? pixNumero(politica.bonusNps) : 0)
+    ? (semanaNps===4 ? pixNumero(politica.bonusNps) * npsUnidade.filiais.filter(f=>f.atingiu).length : 0)
     : regraDiaria
     ? (usaNps && semanaNps === 4 && npsSemanalElegivel && npsUnidade.atingiu
         ? saldoCofrinhoNps + valorNpsSemanal
@@ -1948,7 +1948,7 @@ function calcularPixIndividual(lancamento) {
     if (usaCofrinhoNps && semanaNps === 4 && !npsSemanalElegivel) partes.push("NPS do mês não liberado: semana 4 não atingiu a meta ou está pendente");
     if (exigeNpsUnidade) partes.push(mensagemNpsUnidade(npsUnidade));
     if (bonusNps > 0) partes.push(`${npsMensalUnidade ? "NPS mensal pelo geral da unidade/núcleo" : "cofrinho NPS liberado na semana 4"}: ${pixMoeda(bonusNps)}`);
-    if (npsMensalUnidade && semanaNps < 4) partes.push("NPS deste cargo é mensal: R$ 1.000 na S4, condicionado ao geral da unidade/núcleo, sem cofrinho semanal");
+    if (npsMensalUnidade && semanaNps < 4) partes.push("NPS deste cargo é mensal: valor da política por filial atingida na S4, sem cofrinho semanal");
     if (bonusFinal <= 0 && diasPremiadosPix > 0 && aplicaPenalidade) partes.push("bonificação impactada pela penalidade de O.S.");
     if (bonusFinal > 0) partes.push("colaborador habilitado com bonificação calculada pelos indicadores alcançados");
     else if (diasPremiadosPix === 0 && bonusFaixa === 0 && bonusNps === 0) partes.push("nenhum componente de bonificação conquistado até o momento");
@@ -2642,7 +2642,7 @@ function indicadorPixTexto(resultado) {
         !cargoSemNpsEOsPix(
           resultado.cargo
         )
-          ? resultado.npsMensalUnidade ? `<span data-pix-nps-mensal-status="${protegerHtml(resultado.npsUnidade?.status||'PENDENTE')}" data-pix-nps-pendentes="${protegerHtml((resultado.npsUnidade?.filiais||[]).filter(f=>!['ATINGIDO','NAO_ATINGIDO'].includes(f.status)).map(f=>f.filial).join(' / '))}"><b>NPS mensal da unidade/núcleo:</b> ${resultado.atingiuNps ? 'Meta geral atingida · R$ 1.000 na S4' : resultado.npsUnidade?.status==='NAO_ATINGIDO' ? 'Meta geral não atingida · bônus não liberado' : 'Aguardando o NPS geral das filiais indicadas abaixo'}.</span>` : `
+          ? resultado.npsMensalUnidade ? `<span data-pix-nps-mensal-status="${protegerHtml(resultado.npsUnidade?.status||'PENDENTE')}" data-pix-nps-pendentes="${protegerHtml((resultado.npsUnidade?.filiais||[]).filter(f=>!['ATINGIDO','NAO_ATINGIDO'].includes(f.status)).map(f=>f.filial).join(' / '))}"><b>NPS mensal da unidade/núcleo:</b> ${resultado.atingiuNps ? 'Meta geral atingida em '+resultado.npsUnidade.filiais.filter(f=>f.atingiu).length+' filial(is) · '+pixMoeda(resultado.bonusNps) : resultado.npsUnidade?.status==='NAO_ATINGIDO' ? 'Meta geral não atingida · bônus não liberado' : 'Aguardando o NPS geral das filiais indicadas abaixo'}.</span>` : `
             <span>
               NPS:
               <b>
