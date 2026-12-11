@@ -77,14 +77,15 @@ async function confirmarSomenteNpsPix(){
  if(!$('#pin-nps-conferido').checked||!competencia||!semana){status('Selecione a competência, a semana e confira os dados do NPS.',true);return;}
  const linhas=individuaisNpsPix();
  if(linhas.some(r=>! [1,2,3,4].includes(r.semanaDestino))){status('Escolha a semana de cada imagem individual.',true);return;}
- if(!linhas.length){const r=geraisNpsPix()[0];if(r)await window.conferirNpsFilialImportacao({filial:r.filiais[0],competencia,semana:4,meta:r.meta,realizado:r.realizado,origem:r.origem});return;}
+ const gerais=geraisNpsPix();
  ocupado=true;fase='conferencia';atualizarAcoes();
  try{
   const lotes=[];for(const w of [1,2,3,4]){const grupo=linhas.filter(r=>r.semanaDestino===w);if(!grupo.length)continue; if(new Set(grupo.map(r=>String(r.funcionarioId))).size!==grupo.length)throw Error('NPS repetido na semana '+w+'. Remova a linha duplicada antes de salvar.');const contexto={competencia,semana:w};const conflitos=await window.conferirNpsIndependentePix(grupo,contexto);const resolucoes=await escolherNpsIndependentePix(conflitos);if(resolucoes===null)return;lotes.push({grupo,contexto,resolucoes});}
   fase='gravacao';atualizarAcoes();const r={quantidade:0,mantidos:0};for(const lote of lotes){const x=await window.confirmarNpsIndependentePix(lote.grupo,{...lote.contexto,resolucoes:lote.resolucoes,arquivos:arquivosImportacao});r.quantidade+=x.quantidade||0;r.mantidos+=x.mantidos||0;status('Semana '+lote.contexto.semana+' concluída.');}
   status(`${r.quantidade} NPS salvo(s); ${r.mantidos} mantido(s). Faturamento, dias, ticket, margem e O.S. preservados.${geraisNpsPix().length?' Confira também o NPS geral pelos botões de cada unidade.':''} ${r.aviso||''}`);
-  // O painel permanece aberto para conferir o NPS geral, quando também foi enviado.
-  if(!geraisNpsPix().length){await informeImportacao(`${r.quantidade} NPS salvo(s); ${r.mantidos} mantido(s).`);reiniciarImportacaoConcluidaPix();}
+  let totalGeral=0;
+  for(const g of gerais){ocupado=false;fase='';atualizarAcoes();const ok=await window.conferirNpsFilialImportacao({filial:g.filiais?.[0]||g.filial,competencia,semana:4,meta:g.meta,realizado:g.realizado,origem:g.origem});if(!ok){status('NPS individual salvo quando aplicável. NPS geral ainda pendente; confira e confirme novamente.',true);return;}totalGeral++;}
+  salvo=true;ocupado=false;fase='';atualizarAcoes();await informeImportacao(`${r.quantidade} NPS individual(is) salvo(s); ${r.mantidos} mantido(s); ${totalGeral} NPS geral(is) confirmado(s).`,{titulo:'Importação de NPS concluída'});reiniciarImportacaoConcluidaPix();
  }catch(e){status(e,true);}finally{ocupado=false;fase='';atualizarAcoes();}
 }
 
@@ -136,7 +137,7 @@ function status(texto,erro=false){const el=$('#pin-status');if(erro)renderizarEr
 function atualizarAcoes(){
  sincronizarLoadingPix();
  const footer=$('#pixImportacaoNova .pin-footer');if(footer)footer.hidden=!documentos.length&&!npsDocs.length;
- const solo=!documentos.length,pronto=solo?individuaisNpsPix().length+geraisNpsPix().length>0:aptos().length>0;const osPendente=!solo&&aptos().some(r=>r.osErroImportacao);
+ const solo=!documentos.length;$('#pin-conferido').closest('label').hidden=solo;const pronto=solo?individuaisNpsPix().length+geraisNpsPix().length>0:aptos().length>0;const osPendente=!solo&&aptos().some(r=>r.osErroImportacao);
  $('#pin-confirmar').setAttribute('aria-busy',String(ocupado&&fase==='gravacao'));
  $('#pin-confirmar').textContent=ocupado&&fase==='conferencia'?'Conferindo registros…':ocupado&&fase==='gravacao'?'Importando lançamentos…':salvo?'Importação concluída':solo?(individuaisNpsPix().length?'Confirmar importação de NPS':'Conferir NPS geral'):`Confirmar importação${pronto?' · '+aptos().length:''}`;
  $('#pin-confirmar').disabled=ocupado||salvo||!pronto||(modoMensal()?!mensalPronto():!$('#pin-semana').value)||!(solo?competenciaNpsPix():modoMensal()?documentos[0]?.inicio:$('#pin-data').value)||(!solo&&!$('#pin-conferido').checked)||(solo&&!$('#pin-nps-conferido').checked)||(npsAtivos().length>0&&!$('#pin-nps-conferido').checked);
