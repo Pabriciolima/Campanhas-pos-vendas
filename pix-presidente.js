@@ -57,7 +57,7 @@ import { escaparHtml as protegerHtml } from "./security/seguranca.js";
 import { firestore } from "./firebase-config.js";
 
 import { supabase } from "./supabase-config.js";
-import { criarNpsUnidadePix } from "./pix-nps-unidade.js?v=20261204-npsmanual29";
+import { criarNpsUnidadePix } from "./pix-nps-unidade.js?v=20261211-final-nps";
 import { mensagemNpsUnidade } from "./pix-nps-unidade-core.js?v=20261204-noturno26";
 
 import {
