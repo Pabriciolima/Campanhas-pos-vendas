@@ -62,7 +62,7 @@ async function confirmarMensalPix(){
  for(const g of grupos){if(g.w===4){const regs=await window.consultarNpsImportacaoPix(g.linhas[0].inicio.slice(0,7),4);const vals={};preencherOsSalvaPix(g.linhas,regs,4,vals);g.linhas=aplicarOsImportacaoPix(g.linhas,4,vals);g.linhas=await solicitarOsCentralPix(g.linhas,4,vals);}const c=await window.conferirConflitosImportacaoPix(g.linhas,g.w);g.resolucoes=c.length?await escolherVersoesImportacaoPix(c):{};if(g.resolucoes===null){status('Conferência cancelada. Nenhum dado gravado.');return;}}
  fase='gravacao';atualizarAcoes();
  for(const g of grupos){status('Gravando Semana '+g.w+'…');const r=await window.confirmarImportacaoPix(g.linhas,g.w,{resolucoes:g.resolucoes,exigirConferencia:true,excluidos:[...excluidos],arquivos:arquivosImportacao});concluidas.push('S'+g.w+': '+r.quantidade+' lançamento(s)');}
- salvo=true;status(concluidas.join(' · '));ocupado=false;fase='';atualizarAcoes();await informeImportacao(concluidas.join('\n'),{titulo:'Importação mensal concluída'});
+ salvo=true;status(concluidas.join(' · '));ocupado=false;fase='';atualizarAcoes();await informeImportacao(concluidas.join('\n'),{titulo:'Importação mensal concluída'});reiniciarImportacaoConcluidaPix();
  }catch(e){status((concluidas.length?'Semanas já concluídas: '+concluidas.join(', ')+'. ':'')+(e.message||e),true);}finally{ocupado=false;fase='';atualizarAcoes();}
 }
 
@@ -85,7 +85,7 @@ async function confirmarSomenteNpsPix(){
   fase='gravacao';atualizarAcoes();const r={quantidade:0,mantidos:0};for(const lote of lotes){const x=await window.confirmarNpsIndependentePix(lote.grupo,{...lote.contexto,resolucoes:lote.resolucoes,arquivos:arquivosImportacao});r.quantidade+=x.quantidade||0;r.mantidos+=x.mantidos||0;status('Semana '+lote.contexto.semana+' concluída.');}
   status(`${r.quantidade} NPS salvo(s); ${r.mantidos} mantido(s). Faturamento, dias, ticket, margem e O.S. preservados.${geraisNpsPix().length?' Confira também o NPS geral pelos botões de cada unidade.':''} ${r.aviso||''}`);
   // O painel permanece aberto para conferir o NPS geral, quando também foi enviado.
-  if(!geraisNpsPix().length)salvo=true;
+  if(!geraisNpsPix().length){await informeImportacao(`${r.quantidade} NPS salvo(s); ${r.mantidos} mantido(s).`);reiniciarImportacaoConcluidaPix();}
  }catch(e){status(e,true);}finally{ocupado=false;fase='';atualizarAcoes();}
 }
 
@@ -155,6 +155,9 @@ function atualizarAcoes(){
  $('#pin-removidos').querySelectorAll('button').forEach(b=>b.disabled=ocupado||salvo);
 }
 async function abrir(){npsManualPix?.fallback(false);if(salvo)limpar();consultaNpsChave='';void atualizarAvisoNpsSemanaPix();const panel=$('#pixImportacaoNova');panel.hidden=false;$('#pin-arquivos').focus();panel.scrollIntoView({behavior:'smooth',block:'start'});if(!$('#pin-nps-competencia').value)$('#pin-nps-competencia').value=$('#competenciaGlobal')?.value?.slice(0,7)||new Date().toISOString().slice(0,7);ocupado=true;fase='conferencia';atualizarAcoes();try{await carregarBaseNpsPix();await npsManualPix?.abrir(base);}catch(e){status(e,true);}finally{ocupado=false;fase='';atualizarAcoes();}}
+function reiniciarImportacaoConcluidaPix(){
+ ocupado=false;fase='';limpar();for(const id of ['pin-filial-origem','pin-data','pin-semana'])$('#'+id).value='';$('#pin-nps-competencia').value=$('#competenciaGlobal')?.value?.slice(0,7)||new Date().toISOString().slice(0,7);const painel=$('#pixImportacaoNova');painel.hidden=false;status('Importação concluída. Painel pronto para receber novos arquivos.');atualizarAcoes();painel.scrollIntoView({behavior:'smooth',block:'start'});$('#pin-arquivos').focus({preventScroll:true});
+}
 function limpar(){if($('#pin-datas-lote'))$('#pin-datas-lote').remove();chaveCalendario='';calendarioMensal={};consultaCalendario++;
  npsManualPix?.fallback(false);geracao++;valoresOsImportacaoPix={};consultaNpsToken++;consultaNpsChave='';const aviso=$('#pin-nps-salvo');if(aviso){aviso.hidden=true;aviso.replaceChildren();}painelMiniaturas?.limpar();arquivosImportacao=[];documentos=[];resultado=null;vinculos={};excluidos=new Set();salvo=false;
  npsDocs.forEach(d=>{if(d.preview)URL.revokeObjectURL(d.preview);});npsDocs=[];npsLinks={};npsLidos=[];$('#pin-nps-filial').value='';$('#pin-nps-arquivos').value='';$('#pin-nps-geral-arquivos').value='';$('#pin-nps-conferido').checked=false;$('#pin-nps-previa').replaceChildren();$('#pin-nps-status').textContent='Envie o NPS da semana escolhida, mesmo que o print tenha sido emitido no mês seguinte.';
@@ -301,6 +304,7 @@ async function confirmar(){
  await informeImportacao(`${resumo}\nCompetência: ${competencia.slice(5)}/${competencia.slice(0,4)} · Semana ${semana}.\n${r.aviso||(r.quantidade?'Os dados foram salvos. Acompanhe os resultados na Visão geral.':'Os lançamentos existentes foram mantidos. Nenhum dado foi substituído.')}`,{titulo:r.quantidade?'Importação realizada com sucesso!':'Conferência concluída · lançamentos mantidos'});
  const aviso=await navegacao;
  if(aviso)await informeImportacao(aviso,{tipo:'warning',titulo:'Importação salva · atualização pendente'});
+ limpar();for(const id of ['pin-filial-origem','pin-data','pin-semana'])$('#'+id).value='';
 }
 async function importarNps(files,geral=false){
   if(!files.length||ocupado||salvo||window.bloqueioLancamentos?.podeAlterar()===false)return;
