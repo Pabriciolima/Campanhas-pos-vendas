@@ -3146,6 +3146,23 @@ function renderFuncionariosPix() {
     "2026.08.06-11-MOTIVO-STATUS";
 }
 
+function resumoMotivoPix(r) {
+  const partes=[];
+  if(r.auditoriaPendente) return "Pagamento retido: divergência de auditoria.";
+  if(r.politica?.metrica==="composicao") return "Composição da meta da equipe.";
+  if(r.semMeta) partes.push("Meta não cadastrada");
+  else if(r.regraDiaria ? !r.apuracaoDiaria?.atingiuAcumulado : !r.atingiuMeta) partes.push("Meta de faturamento não atingida");
+  else if(r.bonusBase>0) partes.push("Bonificação de faturamento conquistada");
+  if(r.bonusNps>0) partes.push("NPS liberado: "+pixMoeda(r.bonusNps));
+  else if(r.usaNps && Number(r.semana)===4) partes.push(r.npsUnidade?.status==="NAO_ATINGIDO"?"NPS geral não atingido":r.npsUnidade?.atingiu?"NPS sem saldo elegível":"NPS geral pendente");
+  if(r.penalidade>0) partes.push("Penalidade de O.S.: "+pixMoeda(r.penalidade));
+  if(r.dadosCriticosCompletos===false) partes.push("Dados da equipe/indicadores pendentes");
+  return partes.join(" · ") || (r.bonusFinal>0?"Bonificação conquistada":"Sem bonificação nesta semana");
+}
+function detalhesMotivoPix(r) {
+  return '<span>'+protegerHtml(resumoMotivoPix(r))+'</span><details style="margin-top:6px;max-width:100%;white-space:normal"><summary style="cursor:pointer;font-size:11px;color:var(--monaco-muted,#94a3b8)">Detalhes de auditoria</summary><div style="margin-top:6px;font-size:11px;overflow-wrap:anywhere;line-height:1.5">'+protegerHtml(r.observacao||"Sem detalhes adicionais.")+'</div></details>';
+}
+
 function montarTabelaResultadosPix(
   resultados,
   seletor,
@@ -3212,7 +3229,7 @@ function montarTabelaResultadosPix(
                             overflow-wrap:anywhere;
                           "
                         >
-                          Motivo: ${protegerHtml(resultado.observacao)}
+                          ${detalhesMotivoPix(resultado)}
                         </small>
                       `
                       : ""
@@ -4848,7 +4865,7 @@ function atualizarPreviewPix() {
           ${protegerHtml(resultado.status)}
         </span>
 
-        <small>${protegerHtml(resultado.observacao)}</small>
+        <small>${detalhesMotivoPix(resultado)}</small>
       </div>
     `;
   } catch (erro) {
