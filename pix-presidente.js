@@ -4873,7 +4873,33 @@ function atualizarPreviewPix() {
   }
 }
 
+let pixSelecaoModalToken=0, pixSelecaoModalPendente=false, pixSelecaoModalFalhou=false;
+async function sincronizarSelecaoModalPix(){
+ const token=++pixSelecaoModalToken;
+ ++pixHistoricoModalToken;pixHistoricoModalConferido=false;
+ const competencia=normalizarCompetenciaPix($("#pixLancamentoCompetencia")?.value), semana=Number($("#pixLancamentoSemana")?.value), funcionarioId=$("#pixLancamentoFuncionario")?.value, filial=$("#pixLancamentoFilial")?.value;
+ $("#pixLancamentoId").value="";preencherConferenciaPixFonte();pixSelecaoModalFalhou=false;
+ renderCamposLancamentoPix();
+ if(!competencia||!semana||!funcionarioId||!filial){pixSelecaoModalPendente=false;return;}
+ pixSelecaoModalPendente=true;
+ const preview=$("#pixResultadoPreview");if(preview)preview.textContent="Carregando lançamento selecionado…";
+ try{
+  const registros=[];
+  for(let inicio=0;;inicio+=500){const {data,error}=await supabase.from("pix_lancamentos").select("id,dados").eq("competencia",competencia).order("id").range(inicio,inicio+499);if(error)throw error;registros.push(...(data||[]).map(r=>({...r.dados,id:r.id,competencia})));if((data||[]).length<500)break;}
+  if(token!==pixSelecaoModalToken||!$("#modalPixPresidente")?.open)return;
+  estadoPix.lancamentos=[...estadoPix.lancamentos.filter(r=>normalizarCompetenciaPix(r.competencia)!==competencia),...registros];
+  const contexto={funcionarioId,filial,competencia,semana,nome:pixFuncionarioPorId(funcionarioId)?.nome};
+  const chave=pixChaveNucleo(contexto);
+  const encontrados=registros.filter(r=>String(r.funcionarioId)===String(funcionarioId)&&Number(r.semana)===semana&&(pixFilialNucleoNormalizada(r.filial)===pixFilialNucleoNormalizada(filial)||(chave&&pixChaveNucleo(r)===chave)));
+  if(encontrados.length>1)throw Error("Há lançamentos duplicados nesta seleção. Confira antes de editar.");
+  const registro=encontrados[0];$("#pixLancamentoId").value=registro?.id||"";
+  pixHistoricoModalConferido=true;renderCamposLancamentoPix(registro||{});preencherConferenciaPixFonte(registro?.auditoriaFonte);
+ }catch(e){if(token===pixSelecaoModalToken){pixSelecaoModalFalhou=true;if(preview)preview.textContent="Não foi possível carregar o lançamento: "+e.message;}}
+ finally{if(token===pixSelecaoModalToken)pixSelecaoModalPendente=false;}
+}
+
 function abrirLancamentoPix() {
+  ++pixSelecaoModalToken;pixSelecaoModalPendente=false;pixSelecaoModalFalhou=false;
   if (
     !participantesPix().some(
       funcionario =>
@@ -4917,6 +4943,7 @@ function abrirLancamentoPix() {
 }
 
 function editarLancamentoPix(id) {
+  ++pixSelecaoModalToken;pixSelecaoModalPendente=false;pixSelecaoModalFalhou=false;
   const lancamento =
     estadoPix.lancamentos.find(
       item => item.id === id
@@ -4953,6 +4980,7 @@ function editarLancamentoPix(id) {
 
 async function salvarLancamentoPix(evento) {
   evento.preventDefault();
+  if(pixSelecaoModalPendente||pixSelecaoModalFalhou){pixAlert('Aguarde o carregamento correto do lançamento antes de salvar.');return;}
 
   if (
     window.bloqueioLancamentos?.bloqueado ||
@@ -5355,6 +5383,7 @@ function configurarEventosPix() {
       "change",
       () => {
         atualizarFuncionariosLancamentoPix();
+        void sincronizarSelecaoModalPix();
       }
     );
 
@@ -5362,8 +5391,7 @@ function configurarEventosPix() {
     ?.addEventListener(
       "change",
       () => {
-        renderCamposLancamentoPix();
-        atualizarHistoricoModalPix();
+        void sincronizarSelecaoModalPix();
       }
     );
 
@@ -5371,11 +5399,11 @@ function configurarEventosPix() {
     ?.addEventListener(
       "change",
       () => {
-        renderCamposLancamentoPix();
-        atualizarHistoricoModalPix();
+        void sincronizarSelecaoModalPix();
       }
     );
 
+  $("#pixLancamentoCompetencia")?.addEventListener("change",sincronizarSelecaoModalPix);
   $("#formPixPresidente")
     ?.addEventListener(
       "submit",
