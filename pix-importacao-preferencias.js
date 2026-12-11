@@ -27,6 +27,7 @@ export function criarPreferenciasImportacaoPix(cliente,{agora=()=>new Date().toI
     return {...atual,aliasesImportacaoPix:novos,atualizadoEm:agora()};
    });
   },
+  async reativar(p){return alterar(p,atual=>({...atual,ativo:true,atualizadoEm:agora(),reativacaoImportacaoPix:{em:agora(),filial:atual.filial}}));},
   async inativar(p,alias){return alterar(p,atual=>{
    const dados={...atual,ativo:false,atualizadoEm:agora(),inativacaoImportacaoPix:{em:agora(),filial:atual.filial}};
    if(alias){const nome=String(alias.nome||'').trim();if(normalizar(nome).length<3||nome.length>240||!['tecnico','balcao'].includes(alias.tipo)||cargoTipo(atual.cargo)!==alias.tipo)throw Error('Nome ou setor inválido para inativação.');const anteriores=Array.isArray(atual.aliasesImportacaoPix)?atual.aliasesImportacaoPix:[];dados.aliasesImportacaoPix=[...anteriores.filter(a=>!(normalizar(a.nome)===normalizar(nome)&&a.tipo===alias.tipo&&normalizar(a.filial)===normalizar(atual.filial))),{nome,tipo:alias.tipo,filial:atual.filial,vinculadoEm:agora()}];}
