@@ -146,10 +146,10 @@ export function criarNpsUnidadePix({ supabase, aoAtualizar, filiais, competencia
       if (!data?.length) throw new Error('Este NPS foi alterado por outro usuário. Reabra o formulário para conferir os valores atuais.');
       registros.set(id, data[0]); carregado = true; erro = false;
       edicaoAutorizada = null; c.senhaEdicao.value = '';
-      dialogo.close(); avisarAtualizacao();
+      dialogo.dataset.importacaoSalva='true'; dialogo.close(); avisarAtualizacao();
       // Somente sinal de atualização, sem valores da filial no broadcast.
       void canal?.send({ type: 'broadcast', event: 'atualizar', payload: {} }).catch(e => console.warn('[PIX/NPS] Atualização será sincronizada na próxima consulta.', e));
-      await alertar('NPS geral salvo. Os cofrinhos desta filial foram recalculados nesta competência.');
+      if(!dialogo.dataset.importacaoAguardando) await alertar('NPS geral salvo. Os cofrinhos desta filial foram recalculados nesta competência.');
     } catch(e) { await alertar(e.message || 'Não foi possível salvar o NPS geral. Tente novamente.'); }
     finally { salvando = false; botoes.forEach(b => b.disabled = false); atualizarProtecao(); }
   }
@@ -167,10 +167,11 @@ export function criarNpsUnidadePix({ supabase, aoAtualizar, filiais, competencia
     if (!filiais().includes(filial) || !chaveNpsUnidade(filial,mes) || percentualNpsUnidade(meta) === null || percentualNpsUnidade(realizado) === null) throw Error('Confira a filial, a competência e os percentuais de NPS.');
     await abrir(filial,mes);
     if (!dialogo?.open) return false;
+    dialogo.dataset.importacaoSalva='false';dialogo.dataset.importacaoAguardando='true';
     const c=campos();c.meta.value=meta;c.realizado.value=realizado;
     // A revisão importada mantém a proteção por senha e a checagem de versão existentes.
     atualizarProtecao();previa();
-    return true;
+    return new Promise(resolve=>dialogo.addEventListener('close',()=>{delete dialogo.dataset.importacaoAguardando;resolve(dialogo.dataset.importacaoSalva==='true');},{once:true}));
   }
   return { avaliar, carregar, abrir, iniciar, atualizarResumo, vincularBotoes, blocoLancamento, preencherImportacao };
 }
